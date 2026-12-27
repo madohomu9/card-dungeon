@@ -18,8 +18,8 @@ const Art = {
         cue[action] = (cue[action] || 0) + value;
         this.cues.set(id, cue);
     },
-    impact(unit, damage, blocked) {
-        if (damage) this.cue(unit,'hurt',damage);
+    impact(unit, damage, blocked, effect='hurt') {
+        if (damage) this.cue(unit,effect,damage);
         if (blocked) this.cue(unit,'block',blocked);
         if (!unit.hp) this.cue(unit,'fallen');
     },
@@ -31,11 +31,11 @@ const Art = {
             if (fx.attack) sprite.animate([{transform:'translateX(0)'},{transform:'translateX('+
                 (id==='adventurer'?30:-30)+'%)'},{transform:'translateX(0)'}],240);
             if (fx.fallen) slot.animate([{opacity:1},{opacity:0}],250);
-            if (fx.hurt || fx.block) sprite.animate([
+            if (fx.hurt || fx.block || fx.poison || fx.bleed) sprite.animate([
                 {filter:fx.block?'drop-shadow(0 0 15px #70ceff) brightness(2)':'brightness(3)'},
                 {filter:'brightness(1)'}],260);
             const lines = [
-                ['hurt','−'],['block','抵挡 '],['heal','+'],['guard','护盾 +']
+                ['poison','中毒 −'],['bleed','流血 −'],['hurt','−'],['block','抵挡 '],['heal','+'],['guard','护盾 +']
             ].filter(([key])=>fx[key]).map(([key,prefix])=>'<span class="'+key+'">'+prefix+fx[key]+'</span>');
             if (lines.length) {
                 const note = document.createElement('div');
@@ -88,7 +88,13 @@ const Art = {
         const carpet = !wall && ((floor === 2 && r === 9) || (floor === 4 && c === 7 && r >= 6));
         const base = carpet ? 'runner' : floor + '-' + (wall ? 'wall' : 'path') + (hash%4);
         div.style.backgroundImage = 'url("assets/tiles/' + base + '.png")';
+        if (carpet) {
+            div.classList.add('runner');
+            // 让相邻三格共用一幅纹理，横向走廊旋转饰边方向。
+            div.style.setProperty('--rug-offset', ((floor===2 ? c : r)%3)*50+'%');
+        }
         if (wall) {
+            if (state.tiles[r+1]?.[c]?.type !== 'wall') div.classList.add('ledge');
             if (r && state.tiles[r+1]?.[c]?.type === 'floor' && hash % 6 === 0)
                 div.innerHTML = this.img('items/' + (floor===3?'crystal':'torch'), '', 'sconce');
             if (floor===4 && r===8 && (c===5 || c===9)) div.innerHTML = this.img('ui/crown','', 'regalia');

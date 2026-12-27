@@ -14,15 +14,18 @@
             <h1 class="game-title">代码地下城</h1>
             <p class="game-subtitle">CODE DUNGEON</p>
             <div class="menu-buttons">
+                <button id="continue-btn" class="btn btn-primary" onclick="Save.resume()" disabled>继续冒险</button>
+                <p id="save-summary">暂无冒险存档</p>
                 <button class="btn btn-primary" onclick="GameMap.startExplore()">开始冒险</button>
                 <button class="btn btn-secondary" onclick="Game.startNewGame()">连续战斗</button>
                 <button class="btn btn-secondary" onclick="Game.viewDeck()">查看卡组</button>
+                <button class="btn btn-secondary" onclick="Save.showHistory()">冒险记录</button>
                 <button class="btn btn-secondary" onclick="Game.showHelp()">游戏说明</button>
                 <!-- DEBUG_MODE：开发测试用，正式发布时隐藏 -->
                 <button id="debug-floor-btn" class="btn btn-secondary" style="display:none;" onclick="GameMap.debugJumpToFloor()">调试：跳到指定楼层</button>
             </div>
             <div class="menu-footer">
-                <p>V0.6.4</p>
+                <p>V0.7</p>
             </div>
         </div>
     </div>
@@ -221,7 +224,7 @@
         <div class="map-header">
             <div class="map-hud-left">
                 <span class="map-hud-item"><span id="explore-floor">1</span></span>
-                <span class="map-hud-item">生命 <span id="explore-hp-text">50/50</span></span>
+                <span class="map-hud-item">生命 <span id="explore-hp-text">50/50</span><span class="map-health"><span id="map-life"></span></span></span>
             </div>
             <div class="map-hud-right">
                 <span class="map-hud-item"><img class="pixel mini" src="assets/ui/coin.png" alt="金"> <span id="explore-gold">0</span></span>
@@ -229,7 +232,8 @@
                 <span class="map-hud-item"><img class="pixel mini" src="assets/items/key_blue.png" alt="蓝"> <span id="explore-keys-blue">0</span></span>
                 <span class="map-hud-item"><img class="pixel mini" src="assets/items/key_red.png" alt="红"> <span id="explore-keys-red">0</span></span>
                 <button class="btn btn-small btn-secondary" onclick="Game.viewDeck()">卡组</button>
-                <button class="btn btn-small btn-quit" onclick="GameMap.backToMenu()">退出</button>
+                <button class="btn btn-small btn-secondary" onclick="GameMap.confirmRetry()">重试本层</button>
+                <button id="save-exit" class="btn btn-small btn-quit" onclick="GameMap.backToMenu()">保存并退出</button>
             </div>
         </div>
 
@@ -285,10 +289,22 @@
     </div>
 
     <!-- ========== 脚本加载顺序 ========== -->
+    <div id="save-notice" role="status" aria-live="polite"></div>
+    <div id="history-modal" class="deck-modal" role="dialog" aria-labelledby="history-title">
+        <div class="deck-modal-content">
+            <div class="deck-modal-header">
+                <h2 id="history-title">冒险记录</h2>
+                <button class="btn btn-small" onclick="document.getElementById('history-modal').classList.remove('active')">关闭</button>
+            </div>
+            <div id="history-list"></div>
+            <button id="clear-history" class="btn btn-quit" onclick="Save.clearHistory()">清空记录</button>
+        </div>
+    </div>
     <script src="cards.js"></script>
     <script src="enemies.js"></script>
     <script src="art.js"></script>
     <script src="map.js"></script>
     <script src="game.js"></script>
+    <script src="save.js"></script>
 </body>
 </html>

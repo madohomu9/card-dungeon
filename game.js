@@ -47,9 +47,17 @@ const Game = {
         const target = document.getElementById(screenId);
         if (target) target.classList.add('active');
         this.state.screen = screenId.replace('-screen', '');
+        if (this.state.screen==='result') document.getElementById('restart-floor-btn').style.display = '';
+        if (this.state.screen==='menu') Save.menu();
     },
 
     backToMenu() {
+        if (this.state.screen==='battle' && !confirm(Save.active
+            ? '退出战斗？继续冒险时将读取最近一次成功保存的进度。'
+            : '确定退出？当前战斗进度不会保存。')) return;
+        if (this.state.screen==='result' && !confirm('确定返回主菜单？')) return;
+        GameMap.state.active = false;
+        Save.stop();
         this.battleId = null;
         this.showScreen('menu-screen');
     },
@@ -64,6 +72,8 @@ const Game = {
     // 新游戏初始化
     // ============================================================
     startNewGame() {
+        Save.stop();
+        GameMap.state.active = false;
         // 重置永久卡组为起始卡组
         this.state.permanentDeck = [...CARDS.starter_deck];
         this.state.floor = 0;
@@ -206,6 +216,7 @@ const Game = {
     enemyTurn() {
         if (this.state.isPlayerTurn || this.checkBattleEnd()) return;
         const queue = this.state.enemies.filter(e => e.hp > 0);
+        const poisoned = queue.some(e=>e.status.poison);
         for (const enemy of queue) this.tick(enemy,'poison');
         this.renderBattle();
         // 按顺序推进，最后一个行动者即使被状态击杀也能结束阶段。
@@ -225,7 +236,9 @@ const Game = {
             }
             this.renderBattle();
         };
-        next();
+        if (this.checkBattleEnd()) return;
+        if (poisoned) this.battleDelay(next,450);
+        else next();
     },
 
     executeEnemyAction(enemy) {
@@ -364,7 +377,7 @@ const Game = {
     statusHTML(unit) {
         return Object.entries(unit.status).map(([id,n]) => {
             const [label,tip] = this.statusInfo[id];
-            return n ? '<span class="condition" title="'+label+' '+n+' · '+tip+'">'+Art.img('ui/'+id,label)+n+'</span>' : '';
+            return n ? '<span class="condition" data-tip="'+label+' '+n+' · '+tip+'">'+Art.img('ui/'+id,label)+n+'</span>' : '';
         }).join('');
     },
 
@@ -385,7 +398,7 @@ const Game = {
 
     tick(unit,id) {
         if (!unit.status[id]) return;
-        this.hit(unit,unit.status[id],this.statusInfo[id][0],true);
+        this.hit(unit,unit.status[id],this.statusInfo[id][0],true,id);
         this.decay(unit,id);
     },
 
@@ -393,12 +406,12 @@ const Game = {
         return Math.floor((base + actor.status.strength) * (target.status.vulnerable ? 1.5 : 1));
     },
 
-    hit(unit,amount,source,bypass=false) {
+    hit(unit,amount,source,bypass=false,effect='hurt') {
         const blocked = bypass ? 0 : Math.min(unit.shield,amount);
         unit.shield -= blocked;
         const actual = Math.min(unit.hp,amount-blocked);
         unit.hp -= actual;
-        Art.impact(unit,actual,blocked);
+        Art.impact(unit,actual,blocked,effect);
         const name = unit.name || '玩家';
         this.addLog('damage',source+' · '+name+' 生命 -'+actual+(blocked?'，护盾抵挡 '+blocked:''));
         if (!unit.hp && unit !== this.state.player) {
@@ -460,6 +473,7 @@ const Game = {
         const lost = this.state.player.hp <= 0;
         if (!lost && this.state.enemies.some(e => e.hp > 0)) return false;
         this.state.battleEnded = true;
+        if (lost && this.state.fromMap) Save.defeat();
         this.battleDelay(() => lost ? this.showDefeat() : this.showVictory(), 300);
         return true;
     },
@@ -499,7 +513,7 @@ const Game = {
                 restartBtn.textContent = '重新挑战本层';
                 restartBtn.onclick = () => {
                     this.state.fromMap = false;
-                    GameMap.retryFloor();  // 恢复当前楼层快照
+                    GameMap.confirmRetry();  // 恢复当前楼层快照
                 };
             }
         } else {
@@ -508,14 +522,14 @@ const Game = {
             document.getElementById('next-floor-btn').style.display = 'none';
             if (restartBtn) {
                 restartBtn.textContent = '重新挑战本层';
-                restartBtn.onclick = () => { this.state.fromMap = false; this.restartBattle(); };
+                restartBtn.onclick = () => { if (confirm('确定重新挑战本场战斗？')) this.restartBattle(); };
             }
         }
         this.state.fromMap = false;
     },
 
     showFinalVictory() {
-        document.getElementById('restart-floor-btn').onclick = () => this.restartBattle();
+        document.getElementById('restart-floor-btn').onclick = () => { if (confirm('确定重新挑战本场战斗？')) this.restartBattle(); };
         this.showScreen('result-screen');
 
         const resultScreen = document.getElementById('result-screen');
@@ -562,6 +576,7 @@ const Game = {
 
         // 加入永久卡组
         this.state.permanentDeck.push(card.id);
+        if (this.state.fromMap) GameMap.settleBattle();
         this.addLog('player', `获得新卡：${card.name}（永久卡组: ${this.state.permanentDeck.length} 张）`);
 
         // 禁用所有奖励卡按钮
@@ -581,6 +596,7 @@ const Game = {
     skipReward() {
         if (this.state.rewardLocked) return;
         this.state.rewardLocked = true;
+        if (this.state.fromMap) GameMap.settleBattle();
         this.addLog('system', '跳过奖励');
         document.getElementById('reward-skip-btn').disabled = true;
         document.querySelector('.reward-subtitle').textContent = '已跳过本次奖励';

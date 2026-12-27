@@ -209,6 +209,7 @@ const GameMap = {
     // ============================================================
 
     startExplore() {
+        if (!Save.begin()) return;
         // 初始化玩家核心数据
         Game.state.permanentDeck = [...CARDS.starter_deck];
         Game.state.gameMode = 'explore';  // 显式标记为地图探索模式
@@ -242,6 +243,8 @@ const GameMap = {
         this.renderMap();
         this.renderExploreHUD();
 
+        Save.write();
+
         // DEBUG_MODE：显示调试按钮
         const debugBtn = document.getElementById('debug-floor-btn');
         if (debugBtn) debugBtn.style.display = this.DEBUG_MODE ? 'inline-block' : 'none';
@@ -261,6 +264,8 @@ const GameMap = {
     },
 
     startDebugFloor(floorIdx) {
+        Save.stop();
+        Game.state.fromMap = false;
         if (!this.DEBUG_MODE || !FLOOR_MAPS[`floor_${floorIdx + 1}`]) return;
         // 初始化探索模式（保持正常游戏机制，只跳楼层）
         Game.state.permanentDeck = [...CARDS.starter_deck];
@@ -356,6 +361,7 @@ const GameMap = {
                 const refreshMap = Game.state.screen === 'map';
                 action();
                 if (!refreshMap) return;
+                Save.write();
                 this.renderMap();
                 this.renderExploreHUD();
             };
@@ -487,7 +493,12 @@ const GameMap = {
      * 重新挑战当前楼层（从快照恢复）
      * 防止刷金币/卡牌/生命：恢复到进入本层时的状态
      */
+    confirmRetry() {
+        if (confirm('重新挑战将恢复入层时的生命、金币、卡组和地图，放弃本层进度。确定继续？')) this.retryFloor();
+    },
+
     retryFloor() {
+        Game.state.fromMap = false;
         Game.battleId = null;
         Game.resetCombatStatus();
         const snap = this.state.floorSnapshot;
@@ -510,6 +521,7 @@ const GameMap = {
 
         this.state.active = true;
         Game.showScreen('map-screen');
+        Save.write();
         this.addLog('system', `重新挑战第 ${this.state.floorIndex + 1} 层（已恢复状态）`);
         this.renderMap();
         this.renderExploreHUD();
@@ -647,6 +659,7 @@ const GameMap = {
         if (newR < 0 || newR >= this.state.rows || newC < 0 || newC >= this.state.cols) return;
 
         const tile = this.state.tiles[newR][newC];
+        const simpleMove = tile.type === 'floor' || tile.cleared;
 
         if (tile.type === 'wall') return;
 
@@ -696,6 +709,7 @@ const GameMap = {
         if (tile.type === 'merchant' && !tile.cleared) {
             this.openShop();
             this.state.playerPos = { row: newR, col: newC };
+            Save.write();
             this.renderMap();
             this.renderExploreHUD();
             return;
@@ -769,13 +783,16 @@ const GameMap = {
         if (tile.type === 'event' && !tile.cleared) {
             this.showEvent(tile);
             this.state.playerPos = { row: newR, col: newC };
+            Save.write();
             this.renderMap();
             this.renderExploreHUD();
             return;
         }
 
-        // 正常移动
+        // 普通移动合并写入，有交互的格子立即提交。
         this.state.playerPos = { row: newR, col: newC };
+        if (simpleMove) Save.move();
+        else Save.write();
         this.renderMap();
         this.renderExploreHUD();
     },
@@ -883,6 +900,7 @@ const GameMap = {
         if (this.state.floorIndex >= 3) {
             this.showFinalVictory();
         } else {
+            Save.write('complete');
             this.showFloorComplete();
         }
     },
@@ -929,7 +947,7 @@ const GameMap = {
             restartBtn.textContent = '重新挑战本层';
             restartBtn.onclick = () => {
                 Game.state.gameMode = 'explore';  // 确保仍为地图探索模式
-                this.retryFloor();
+                this.confirmRetry();
             };
         }
     },
@@ -942,6 +960,7 @@ const GameMap = {
         this.loadFloor(this.state.floorIndex);
         this.state.active = true;
         Game.showScreen('map-screen');
+        Save.write();
         const floorDef = FLOOR_MAPS[`floor_${this.state.floorIndex + 1}`];
         this.addLog('system', `进入第 ${this.state.floorIndex + 1} 层「${floorDef.name}」`);
         this.renderMap();
@@ -956,11 +975,8 @@ const GameMap = {
         document.getElementById('result-icon').innerHTML = Art.img('ui/crown','');
         document.getElementById('result-title').textContent = '通关地下城！';
 
-        document.getElementById('restart-floor-btn').onclick = () => this.retryFloor();
-        document.getElementById('result-desc').textContent =
-            `你击败了深渊领主，征服了整座地下城！\n` +
-            `剩余生命：${Game.state.player.hp}/${Game.state.player.maxHp} · 金币：${this.state.gold} · 卡组：${Game.state.permanentDeck.length} 张\n` +
-            `击败怪物：${this.state.defeatedEnemies} · 累计钥匙：${this.state.totalCollectedKeys}`;
+        document.getElementById('restart-floor-btn').style.display = 'none';
+        Save.finish();
         document.getElementById('next-floor-btn').style.display = 'none';
     },
 
@@ -981,41 +997,45 @@ const GameMap = {
         this.addLog('system', `遭遇战斗！${enemyNames}`);
 
         this.hideMonsterPreview();
+        const saved = Save.write('map','');
         this.state.battlePending = { enemyIds, reward: this.battleReward(tile), tilePos: { row, col } };
         Game.startBattleFromMap(enemyIds);
+        if (saved) Game.addLog('system','战前进度已保存');
     },
 
     /**
      * 战斗结束后回到地图
      * 修复：不再直接返回地图，而是走"战斗胜利 → 三选一奖励 → 返回地图"流程
      */
-    resumeAfterBattle(result) {
+    settleBattle() {
         const pending = this.state.battlePending;
 
-        if (result === 'victory' && pending) {
-            // 标记怪物格子为已清除
-            const tile = this.state.tiles[pending.tilePos.row][pending.tilePos.col];
-            tile.cleared = true;
-            tile.type = 'floor';
+        if (!pending) return;
+        // 标记怪物格子为已清除
+        const tile = this.state.tiles[pending.tilePos.row][pending.tilePos.col];
+        tile.cleared = true;
+        tile.type = 'floor';
 
-            // V0.4: 精英怪给30金币，普通怪给10金币，Boss给100
-            const { boss: isBoss, gold: goldReward } = pending.reward;
-            this.state.defeatedEnemies += pending.enemyIds.length;
-            this.state.gold += goldReward;
-            this.addLog('player', `击败怪物，获得 ${goldReward} 金币！`);
+        // V0.4: 精英怪给30金币，普通怪给10金币，Boss给100
+        const { boss: isBoss, gold: goldReward } = pending.reward;
+        this.state.defeatedEnemies += pending.enemyIds.length;
+        this.state.gold += goldReward;
+        this.addLog('player', `击败怪物，获得 ${goldReward} 金币！`);
 
-            // 把玩家移到原怪物位置
-            this.state.playerPos = { ...pending.tilePos };
+        // 把玩家移到原怪物位置
+        this.state.playerPos = { ...pending.tilePos };
 
-            // 检查是否击败了最终Boss
-            if (this.state.floorIndex >= 3 && isBoss) {
-                this.state.bossDefeated = true;
-                this.addLog('system', `深渊领主已被击败！出口已解锁！`);
-            }
+        // 检查是否击败了最终Boss
+        if (this.state.floorIndex >= 3 && isBoss) {
+            this.state.bossDefeated = true;
+            this.addLog('system', `深渊领主已被击败！出口已解锁！`);
         }
-
         this.state.battlePending = null;
+        Save.write();
+    },
 
+    resumeAfterBattle(result) {
+        if (result === 'victory') this.settleBattle();
         Game.showScreen('map-screen');
         this.renderMap();
         this.renderExploreHUD();
@@ -1112,6 +1132,7 @@ const GameMap = {
         this.state.floorBoughtItems[floorIdx][itemId] = true;
 
         item.effect(this);
+        Save.write();
         this.addLog('player', `购买 ${item.name}（-${item.cost} 金币）`);
         this.openShop();  // 刷新商店界面（不关闭）
         this.renderExploreHUD();
@@ -1198,6 +1219,7 @@ const GameMap = {
 
         // 移除卡牌
         deck.splice(idx, 1);
+        Save.write();
         this.addLog('player', `移除卡牌：${CARDS[cardId].name}（-${item.cost} 金币）`);
 
         this._buying = false;
@@ -1334,6 +1356,8 @@ const GameMap = {
         if (hpEl && Game.state.player) {
             hpEl.textContent = `${Game.state.player.hp}/${Game.state.player.maxHp}`;
         }
+        document.getElementById('map-life').style.width = (100*Game.state.player.hp/Game.state.player.maxHp)+'%';
+        document.getElementById('save-exit').textContent = Save.active ? '保存并退出' : '退出调试';
         const goldEl = document.getElementById('explore-gold');
         if (goldEl) goldEl.textContent = this.state.gold;
 
@@ -1376,8 +1400,7 @@ const GameMap = {
     },
 
     backToMenu() {
-        this.state.active = false;
-        Game.showScreen('menu-screen');
+        Save.leave();
     }
 };
 
