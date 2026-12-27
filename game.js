@@ -31,8 +31,8 @@ const Game = {
         permanentDeck: [],      // 永久卡组（整个冒险过程累积的卡牌 ID 数组）
         rewardCards: [],        // 当前可选择的奖励卡牌
         rewardLocked: false,    // 奖励是否已选择/跳过（防止重复点击）
-        fromMap: false,         // ⚠️ 是否从地图探索模式进入的战斗
-        gameMode: 'menu',       // ⚠️ 显式游戏模式: 'menu' | 'explore' | 'battle'
+        fromMap: false,         // 是否从地图探索模式进入的战斗
+        gameMode: 'menu',       // 显式游戏模式: 'menu' | 'explore' | 'battle'
         battleLog: []           // 战斗日志
     },
 
@@ -54,6 +54,8 @@ const Game = {
     },
 
     showHelp() {
+        document.getElementById('sample-deck').innerHTML = ['strike','defend','heavy_strike']
+            .map(id=>Art.card(CARDS[id],'','disabled')).join('');
         this.showScreen('help-screen');
     },
 
@@ -65,7 +67,7 @@ const Game = {
         this.state.permanentDeck = [...CARDS.starter_deck];
         this.state.floor = 0;
         this.state.fromMap = false;  // 连续战斗模式明确置 false
-        this.state.gameMode = 'battle';  // ⚠️ 显式标记为连续战斗模式
+        this.state.gameMode = 'battle';  // 显式标记为连续战斗模式
         this.startBattle();
     },
 
@@ -97,6 +99,7 @@ const Game = {
 
     startBattle(keepPlayerHp, enemyIds) {
         this.battleId = Symbol();
+        Art.cues.clear();
         // 初始化玩家（下一层时保留剩余生命）
         const prevHp = (keepPlayerHp && this.state.player) ? this.state.player.hp : null;
         this.state.player = {
@@ -112,7 +115,7 @@ const Game = {
             ? enemyIds.map(id => createEnemyInstance(id)).filter(e => e !== null)
             : getWaveEnemies(this.state.floor);
 
-        // ⚠️ 从永久卡组复制并洗牌，生成当前战斗的抽牌堆
+        // 从永久卡组复制并洗牌，生成当前战斗的抽牌堆
         this.state.drawPile = buildBattleDeck(this.state.permanentDeck);
         this.state.hand = [];
         this.state.discardPile = [];
@@ -125,9 +128,10 @@ const Game = {
         this.state.battleLog = [];
 
         // 切换到战斗界面并开始第一回合
+        Art.theme('battle-screen', this.state.fromMap ? GameMap.state.floorIndex+1 : 1);
         this.showScreen('battle-screen');
         const floorLabel = this.state.fromMap ? GameMap.state.floorIndex + 1 : this.state.floor + 1;
-        this.addLog('system', `⚔️ 进入第 ${floorLabel} 层！`);
+        this.addLog('system', `进入第 ${floorLabel} 层！`);
         
         this.autoSelectEnemy();
         this.startPlayerTurn();
@@ -154,7 +158,7 @@ const Game = {
         this.state.turn++;
         this.state.isPlayerTurn = true;
 
-        // ⚠️ 重置能量，并清空上一回合残留的护盾
+        // 重置能量，并清空上一回合残留的护盾
         // 护盾生命周期：玩家回合打出防御牌 → 怪物回合消耗护盾 → 下一玩家回合开始时清空剩余护盾
         this.state.player.energy = this.CONFIG.PLAYER_ENERGY;
         this.state.player.shield = 0;
@@ -171,16 +175,17 @@ const Game = {
      * 结束玩家回合
      */
     endPlayerTurn() {
-        // ⚠️ 战斗已结束或不是玩家回合时，禁止继续
+        // 战斗已结束或不是玩家回合时，禁止继续
         if (this.state.battleEnded || !this.state.isPlayerTurn) return;
         this.state.isPlayerTurn = false;
 
+        document.querySelectorAll('#hand-container .face').forEach(el=>Art.fly(el,true));
         // 将所有手牌弃掉
         while (this.state.hand.length > 0) {
             this.state.discardPile.push(this.state.hand.pop());
         }
 
-        // ⚠️ 护盾保留！让怪物攻击时消耗。剩余护盾会在下一次 startPlayerTurn 时清空
+        // 护盾保留！让怪物攻击时消耗。剩余护盾会在下一次 startPlayerTurn 时清空
         // 千万不要在这里清零，否则护盾白打了
 
         this.renderBattle();
@@ -194,12 +199,12 @@ const Game = {
      * 怪物回合
      */
     enemyTurn() {
-        // ⚠️ 战斗已结束则不再执行怪物行动
+        // 战斗已结束则不再执行怪物行动
         if (this.state.battleEnded) return;
 
         const aliveEnemies = this.state.enemies.filter(e => e.hp > 0);
 
-        // ⚠️ 边界：所有怪物已死（玩家出牌阶段刚好清完），直接跳过怪物回合
+        // 边界：所有怪物已死（玩家出牌阶段刚好清完），直接跳过怪物回合
         if (aliveEnemies.length === 0) {
             if (!this.checkBattleEnd()) {
                 this.advanceEnemyIntents();
@@ -212,14 +217,14 @@ const Game = {
         let actionDelay = 0;
         aliveEnemies.forEach((enemy) => {
             this.battleDelay(() => {
-                // ⚠️ 每次执行前都检查战斗是否已结束
+                // 每次执行前都检查战斗是否已结束
                 if (this.state.battleEnded || enemy.hp <= 0) return;
                 this.executeEnemyAction(enemy);
 
                 // 所有怪物行动完后，检查胜负并开始新回合
                 if (this.isLastEnemy(enemy)) {
                     this.battleDelay(() => {
-                        if (this.state.battleEnded) return;  // ⚠️ 二次守卫
+                        if (this.state.battleEnded) return;  // 二次守卫
                         if (this.checkBattleEnd()) return;
                         // 更新怪物意图（循环下一个行动）
                         this.advanceEnemyIntents();
@@ -249,30 +254,32 @@ const Game = {
         const intent = enemy.intent;
         if (!intent) return;
 
-        // ⚠️ Boss 狂暴机制：血量低于50%时攻击+3（只触发一次）
+        // Boss 狂暴机制：血量低于50%时攻击+3（只触发一次）
         let damageBonus = 0;
         if (enemy.isBoss && !enemy.enraged && enemy.hp <= enemy.maxHp * 0.5) {
             enemy.enraged = true;
             damageBonus = enemy.enrageDamageBonus || 3;
-            this.addLog('enemy', `😡 ${enemy.name} 进入狂暴状态！攻击力+${damageBonus}`);
+            this.addLog('enemy', `${enemy.name} 进入狂暴状态！攻击力+${damageBonus}`);
         } else if (enemy.isBoss && enemy.enraged) {
             damageBonus = enemy.enrageDamageBonus || 3;
         }
 
         switch (intent.type) {
             case 'attack': {
+                Art.cue(enemy,'attack');
                 const times = intent.times || 1;
                 let totalDamage = 0;
                 for (let i = 0; i < times; i++) {
                     const dmg = this.dealDamageToPlayer(intent.damage + damageBonus);
                     totalDamage += dmg.dealt;
                 }
-                this.addLog('enemy', `${enemy.icon} ${enemy.name} 使用「${intent.description}」造成 ${totalDamage} 点伤害`);
+                this.addLog('enemy', `${enemy.name} 使用「${intent.description}」造成 ${totalDamage} 点伤害`);
                 break;
             }
             case 'defend': {
                 enemy.shield += intent.shield;
-                this.addLog('enemy', `${enemy.icon} ${enemy.name} 获得 ${intent.shield} 点护盾`);
+                Art.cue(enemy,'guard',intent.shield);
+                this.addLog('enemy', `${enemy.name} 获得 ${intent.shield} 点护盾`);
                 break;
             }
             default:
@@ -304,12 +311,12 @@ const Game = {
             // 抽牌堆空了，洗弃牌堆
             if (this.state.drawPile.length === 0) {
                 if (this.state.discardPile.length === 0) {
-                    this.addLog('system', '⚠️ 牌库已空！');
+                    this.addLog('system', '牌库已空！');
                     break;
                 }
                 this.state.drawPile = shuffleArray(this.state.discardPile);
                 this.state.discardPile = [];
-                this.addLog('system', '🔄 弃牌堆洗入抽牌堆');
+                this.addLog('system', '弃牌堆洗入抽牌堆');
             }
             const card = this.state.drawPile.pop();
             this.state.hand.push(card);
@@ -320,7 +327,7 @@ const Game = {
      * 打出卡牌
      */
     playCard(handIndex) {
-        // ⚠️ 战斗已结束或不是玩家回合时禁止出牌
+        // 战斗已结束或不是玩家回合时禁止出牌
         if (this.state.battleEnded || !this.state.isPlayerTurn) return;
         
         const card = this.state.hand[handIndex];
@@ -328,24 +335,23 @@ const Game = {
 
         // 检查能量
         if (this.state.player.energy < card.cost) {
-            this.addLog('system', `⚠️ 能量不足！需要 ${card.cost} 点能量`);
+            this.addLog('system', `能量不足！需要 ${card.cost} 点能量`);
             return;
         }
 
+        Art.fly(document.getElementById('hand-container').children[handIndex]);
         // 扣除能量
         this.state.player.energy -= card.cost;
 
         // 执行卡牌效果
-        this.addLog('player', `🃏 打出「${card.icon} ${card.name}」`);
+        this.addLog('player', `打出「${card.name}」`);
         card.play(this);
 
         // 将卡牌移到弃牌堆
         this.state.hand.splice(handIndex, 1);
         this.state.discardPile.push(card);
 
-        // 检查战斗是否结束
-        if (this.checkBattleEnd()) return;
-
+        this.checkBattleEnd();
         this.renderBattle();
     },
 
@@ -374,22 +380,24 @@ const Game = {
         // 再扣HP
         const hpDamage = Math.min(enemy.hp, remainingDamage);
         enemy.hp -= hpDamage;
+        Art.cue(this.state.player,'attack');
+        Art.impact(enemy,hpDamage,shieldBlocked);
 
         const actualDamage = shieldBlocked + hpDamage;
         
         if (shieldBlocked > 0) {
-            this.addLog('shield', `🛡️ ${enemy.name} 的护盾抵挡了 ${shieldBlocked} 点伤害`);
+            this.addLog('shield', `${enemy.name} 的护盾抵挡了 ${shieldBlocked} 点伤害`);
         }
-        this.addLog('damage', `💥 对 ${enemy.name} 造成 ${hpDamage} 点伤害`);
+        this.addLog('damage', `对 ${enemy.name} 造成 ${hpDamage} 点伤害`);
 
         // 怪物死亡
         if (enemy.hp <= 0) {
-            this.addLog('system', `💀 ${enemy.name} 被击败了！`);
+            this.addLog('system', `${enemy.name} 被击败了！`);
             this.autoSelectEnemy();
         }
 
         // 动画效果
-        this.flashEnemy(this.state.selectedEnemyIndex);
+
 
         return { dealt: actualDamage, actual: hpDamage };
     },
@@ -412,14 +420,15 @@ const Game = {
         // 再扣HP
         const hpDamage = Math.min(player.hp, remainingDamage);
         player.hp -= hpDamage;
+        Art.impact(player,hpDamage,shieldBlocked);
 
         const actualDamage = shieldBlocked + hpDamage;
 
         if (shieldBlocked > 0) {
-            this.addLog('shield', `🛡️ 护盾抵挡了 ${shieldBlocked} 点伤害`);
+            this.addLog('shield', `护盾抵挡了 ${shieldBlocked} 点伤害`);
         }
         if (hpDamage > 0) {
-            this.addLog('damage', `💔 玩家受到 ${hpDamage} 点伤害`);
+            this.addLog('damage', `玩家受到 ${hpDamage} 点伤害`);
         }
 
         return { dealt: actualDamage, actual: hpDamage };
@@ -430,7 +439,8 @@ const Game = {
      */
     gainShield(amount) {
         this.state.player.shield += amount;
-        this.addLog('player', `🛡️ 获得 ${amount} 点护盾`);
+        Art.cue(this.state.player,'guard',amount);
+        this.addLog('player', `获得 ${amount} 点护盾`);
     },
 
     /**
@@ -442,9 +452,10 @@ const Game = {
         player.hp = Math.min(player.maxHp, player.hp + amount);
         const actual = player.hp - before;
         if (actual > 0) {
-            this.addLog('player', `💚 恢复 ${actual} 点生命`);
+            Art.cue(player,'heal',actual);
+            this.addLog('player', `恢复 ${actual} 点生命`);
         } else {
-            this.addLog('system', '💚 生命值已满');
+            this.addLog('system', '生命值已满');
         }
     },
 
@@ -469,22 +480,22 @@ const Game = {
             // 再扣 HP
             const hpDamage = Math.min(enemy.hp, remainingDamage);
             enemy.hp -= hpDamage;
+            Art.cue(this.state.player,'attack');
+            Art.impact(enemy,hpDamage,shieldBlocked);
 
             if (enemy.hp <= 0) {
-                this.addLog('system', `💀 ${enemy.name} 被击败了！`);
+                this.addLog('system', `${enemy.name} 被击败了！`);
             }
 
             return acc + hpDamage;
         }, 0);
 
-        this.addLog('damage', `🌪️ 横扫全体，共造成 ${totalDealt} 点伤害`);
+        this.addLog('damage', `横扫全体，共造成 ${totalDealt} 点伤害`);
 
         // 重新选择存活目标
         this.autoSelectEnemy();
 
-        if (this.state.enemies[this.state.selectedEnemyIndex]) {
-            this.flashEnemy(this.state.selectedEnemyIndex);
-        }
+
     },
 
     /**
@@ -510,13 +521,13 @@ const Game = {
     showVictory() {
         this.state.battleEnded = true;
 
-        // ⚠️ 地图探索模式 & 连续战斗模式：统一走"胜利 → 三选一卡牌奖励 → 下一步"
+        // 地图探索模式 & 连续战斗模式：统一走"胜利 → 三选一卡牌奖励 → 下一步"
         // 生成 3 张奖励卡并显示奖励界面
         const reward = this.state.fromMap && GameMap.state.battlePending?.reward;
         this.state.rewardCards = generateRewardCards(3, reward?.premium);
         document.querySelector('.reward-title').textContent = reward
             ? (reward.premium ? '精英胜利 · 非初始牌三选一' : '战斗胜利 · 卡牌三选一') + ' · +' + reward.gold + ' 金币'
-            : '🎁 战斗胜利！选择一张奖励卡牌';
+            : '战斗胜利！选择一张奖励卡牌';
         this.state.rewardLocked = false;
         this.showRewardScreen();
     },
@@ -529,17 +540,17 @@ const Game = {
         resultScreen.classList.add('defeat');
         resultScreen.classList.remove('victory');
 
-        document.getElementById('result-icon').textContent = '💀';
+        document.getElementById('result-icon').innerHTML = Art.img('characters/knight','');
         document.getElementById('result-title').textContent = '战斗失败';
 
         const restartBtn = document.getElementById('restart-floor-btn');
 
         if (this.state.gameMode === 'explore') {
-            // ⚠️ 地图探索模式失败：重新挑战当前楼层地图
+            // 地图探索模式失败：重新挑战当前楼层地图
             document.getElementById('result-desc').textContent = '你倒在了地下城深处…… 重新挑战本层吧！';
             document.getElementById('next-floor-btn').style.display = 'none';
             if (restartBtn) {
-                restartBtn.textContent = '🔄 重新挑战本层';
+                restartBtn.textContent = '重新挑战本层';
                 restartBtn.onclick = () => {
                     this.state.fromMap = false;
                     GameMap.retryFloor();  // 恢复当前楼层快照
@@ -550,7 +561,7 @@ const Game = {
             document.getElementById('result-desc').textContent = '你被怪物击败了…… 再接再厉！';
             document.getElementById('next-floor-btn').style.display = 'none';
             if (restartBtn) {
-                restartBtn.textContent = '🔄 重新挑战本层';
+                restartBtn.textContent = '重新挑战本层';
                 restartBtn.onclick = () => { this.state.fromMap = false; this.restartBattle(); };
             }
         }
@@ -565,7 +576,7 @@ const Game = {
         resultScreen.classList.add('victory');
         resultScreen.classList.remove('defeat');
 
-        document.getElementById('result-icon').textContent = '👑';
+        document.getElementById('result-icon').innerHTML = Art.img('ui/crown','');
         document.getElementById('result-title').textContent = '完美通关！';
         document.getElementById('result-desc').textContent = '你征服了整个代码地下城！所有怪物都被你击败了！';
         document.getElementById('next-floor-btn').style.display = 'none';
@@ -579,30 +590,24 @@ const Game = {
      * 渲染并显示奖励三选一界面
      */
     showRewardScreen() {
-        document.getElementById('reward-skip-btn').style.pointerEvents = '';
+        document.getElementById('reward-skip-btn').disabled = false;
+        document.querySelector('.reward-subtitle').textContent = '选择后该卡会永久加入你的卡组';
         this.showScreen('reward-screen');
 
         const container = document.getElementById('reward-cards-container');
         if (!container) return;
 
-        container.innerHTML = this.state.rewardCards.map((card, idx) => {
-            const cardClass = card.type || 'skill';
-            return `<div class="reward-card ${cardClass}" data-idx="${idx}" onclick="Game.chooseReward(${idx})">
-                <div class="card-cost">${card.cost}</div>
-                <div class="card-icon">${card.icon}</div>
-                <div class="card-name">${card.name}</div>
-                <div class="card-desc">${card.description}</div>
-            </div>`;
-        }).join('');
+        container.innerHTML = this.state.rewardCards.map((card, idx) =>
+            Art.card(card,'reward-card',`data-idx="${idx}" onclick="Game.chooseReward(${idx})"`)).join('');
 
-        this.addLog('system', '🎁 选择一张奖励卡牌！');
+        this.addLog('system', '选择一张奖励卡牌！');
     },
 
     /**
      * 选择奖励卡牌
      */
     chooseReward(index) {
-        // ⚠️ 防重复点击
+        // 防重复点击
         if (this.state.rewardLocked) return;
         this.state.rewardLocked = true;
 
@@ -611,14 +616,17 @@ const Game = {
 
         // 加入永久卡组
         this.state.permanentDeck.push(card.id);
-        this.addLog('player', `🎁 获得新卡：${card.icon} ${card.name}（永久卡组: ${this.state.permanentDeck.length} 张）`);
+        this.addLog('player', `获得新卡：${card.name}（永久卡组: ${this.state.permanentDeck.length} 张）`);
 
         // 禁用所有奖励卡按钮
         document.querySelectorAll('.reward-card').forEach(el => {
+            if (Number(el.dataset.idx) === index) el.classList.add('chosen');
+            el.disabled = true;
             el.classList.add('disabled');
             el.style.pointerEvents = 'none';
         });
-        document.getElementById('reward-skip-btn').style.pointerEvents = 'none';
+        document.getElementById('reward-skip-btn').disabled = true;
+        document.querySelector('.reward-subtitle').textContent = '已加入卡组 · ' + card.name;
     },
 
     /**
@@ -627,9 +635,12 @@ const Game = {
     skipReward() {
         if (this.state.rewardLocked) return;
         this.state.rewardLocked = true;
-        this.addLog('system', '⏭️ 跳过奖励');
+        this.addLog('system', '跳过奖励');
+        document.getElementById('reward-skip-btn').disabled = true;
+        document.querySelector('.reward-subtitle').textContent = '已跳过本次奖励';
 
         document.querySelectorAll('.reward-card').forEach(el => {
+            el.disabled = true;
             el.classList.add('disabled');
             el.style.pointerEvents = 'none';
         });
@@ -643,7 +654,7 @@ const Game = {
         if (this.state.screen !== 'reward') return;
         if (!this.state.rewardLocked) this.skipReward();
 
-        // ⚠️ 地图探索模式：奖励选完后返回地图
+        // 地图探索模式：奖励选完后返回地图
         if (this.state.fromMap) {
             this.state.fromMap = false;
             GameMap.resumeAfterBattle('victory');
@@ -662,6 +673,7 @@ const Game = {
      * 显示永久卡组详情弹窗
      */
     viewDeck() {
+        document.getElementById('deck-title').textContent = '当前卡组';
         const modal = document.getElementById('deck-modal');
         const listEl = document.getElementById('deck-list');
         if (!modal || !listEl) return;
@@ -679,9 +691,9 @@ const Game = {
             const cardClass = def.type || 'skill';
             return `<div class="deck-row ${cardClass}">
                 <span class="deck-count">×${counts[id]}</span>
-                <span class="deck-icon">${def.icon}</span>
+                ${Art.img('cards/'+id,def.name,'small-print')}
                 <span class="deck-name">${def.name}</span>
-                <span class="deck-cost">⚡${def.cost}</span>
+                <span class="deck-cost">${def.cost} 费</span>
                 <span class="deck-desc">${def.description}</span>
             </div>`;
         }).join('');
@@ -734,6 +746,7 @@ const Game = {
         this.renderPiles();
         this.renderEnergy();
         this.renderTurnFloor();
+        Art.flush();
     },
 
     /**
@@ -769,38 +782,20 @@ const Game = {
         if (!container) return;
 
         container.innerHTML = this.state.enemies.map((enemy, idx) => {
-            if (enemy.hp <= 0) {
-                return `<div class="enemy-card" style="opacity: 0.2; filter: grayscale(1);">
-                    <div class="enemy-icon">💀</div>
-                    <div class="enemy-name">${enemy.name}</div>
-                </div>`;
-            }
-
-            const isSelected = idx === this.state.selectedEnemyIndex;
-            const hpPercent = (enemy.hp / enemy.maxHp) * 100;
-            const intent = enemy.intent || { type: 'attack', damage: 0, description: '???' };
-            
-            let intentHtml = '';
-            if (intent.type === 'attack') {
-                const times = intent.times || 1;
-                const totalDmg = intent.damage * times;
-                intentHtml = `<div class="enemy-intent intent-attack">⚔️ 攻击 ${totalDmg}${times > 1 ? ` (${intent.damage}×${times})` : ''}</div>`;
-            } else if (intent.type === 'defend') {
-                intentHtml = `<div class="enemy-intent intent-defend">🛡️ 防御 +${intent.shield}</div>`;
-            }
-
-            return `<div class="enemy-card ${isSelected ? '' : ''}" data-index="${idx}" onclick="Game.selectEnemy(${idx})" style="${isSelected ? 'border-color: var(--accent-red); box-shadow: 0 0 12px rgba(239,83,80,0.4);' : ''}">
-                <div class="enemy-icon">${enemy.icon}</div>
-                <div class="enemy-name">${enemy.name}</div>
-                <div class="enemy-hp-bar-wrap">
-                    <div class="enemy-hp-bar" style="width: ${hpPercent}%"></div>
-                </div>
-                <div class="enemy-hp-text">
-                    ❤️ ${enemy.hp}/${enemy.maxHp}
-                    ${enemy.shield > 0 ? `<span class="enemy-shield-badge">🛡️${enemy.shield}</span>` : ''}
-                </div>
-                ${intentHtml}
-            </div>`;
+            const selected = idx === this.state.selectedEnemyIndex && enemy.hp > 0;
+            const intent = enemy.intent;
+            const rage = enemy.isBoss && (enemy.enraged || enemy.hp <= enemy.maxHp * enemy.enrageThreshold);
+            const dmg = intent.damage + (rage ? enemy.enrageDamageBonus : 0);
+            const action = intent.type === 'attack' ? '攻击 ' + dmg + (intent.times ? ' × '+intent.times : '') : '防御 +'+intent.shield;
+            const classes = [selected?'target':'', enemy.isBoss?'boss':'', rage?'rage':'', !enemy.hp?'dead':''].join(' ');
+            return `<button type="button" id="unit-${idx}" class="fighter ${classes}" onclick="Game.selectEnemy(${idx})"
+                aria-pressed="${selected}" ${enemy.hp ? '' : 'disabled'}>
+                <div class="intent ${intent.type}">${rage?'狂暴 · ':''}${action}</div>
+                <div class="figure">${Art.img('enemies/'+enemy.id,enemy.name)}</div>
+                <div class="vitals"><b>${enemy.name}</b>
+                    <div class="health"><div style="width:${enemy.hp/enemy.maxHp*100}%"></div></div>
+                    ${enemy.hp}/${enemy.maxHp} · 盾 ${enemy.shield}
+                </div></button>`;
         }).join('');
     },
 
@@ -821,19 +816,21 @@ const Game = {
         const container = document.getElementById('hand-container');
         if (!container) return;
 
+        const fresh = this.lastHandTurn !== this.state.turn || this.lastHandBattle !== this.battleId;
+        this.lastHandTurn = this.state.turn;
+        this.lastHandBattle = this.battleId;
         container.innerHTML = this.state.hand.map((card, idx) => {
-            const canPlay = this.state.isPlayerTurn && this.state.player.energy >= card.cost;
-            const cardClass = card.type || 'skill';
-            const disabledClass = canPlay ? '' : 'disabled';
-            const onclick = canPlay ? `onclick="Game.playCard(${idx})"` : '';
-
-            return `<div class="card ${cardClass} ${disabledClass}" ${onclick}>
-                <div class="card-cost">${card.cost}</div>
-                <div class="card-icon">${card.icon}</div>
-                <div class="card-name">${card.name}</div>
-                <div class="card-desc">${card.description}</div>
-            </div>`;
+            const ready = !this.state.battleEnded && this.state.isPlayerTurn && this.state.player.energy >= card.cost;
+            return Art.card(card, fresh ? 'drawn' : '', ready ?
+                `onclick="Game.playFromHand(${idx})"` : 'disabled title="当前不可用"');
         }).join('');
+    },
+
+    playFromHand(index) {
+        const now = performance.now();
+        if (now < this.nextPlayAt) return;
+        this.nextPlayAt = now + 170;
+        this.playCard(index);
     },
 
     /**
@@ -854,6 +851,7 @@ const Game = {
         if (!player) return;
         const energyText = document.getElementById('energy-text');
         if (energyText) energyText.textContent = player.energy;
+        document.getElementById('top-energy').textContent = player.energy + '/' + player.maxEnergy;
     },
 
     /**
@@ -862,19 +860,13 @@ const Game = {
     renderTurnFloor() {
         const floorEl = document.getElementById('floor-number');
         const turnEl = document.getElementById('turn-number');
-        if (floorEl) floorEl.textContent = this.state.floor + 1;
-        if (turnEl) turnEl.textContent = this.state.turn;
-    },
-
-    /**
-     * 怪物受伤动画
-     */
-    flashEnemy(index) {
-        const enemyCard = document.querySelector(`.enemy-card[data-index="${index}"]`);
-        if (!enemyCard) return;
-        
-        enemyCard.classList.add('damaged');
-        setTimeout(() => enemyCard.classList.remove('damaged'), 300);
+        const n = this.state.fromMap ? GameMap.state.floorIndex+1 : this.state.floor+1;
+        floorEl.textContent = this.state.fromMap ? '第 '+n+' 层 · '+FLOOR_MAPS['floor_'+n].name : '连续战斗 · 第 '+n+' 场';
+        turnEl.textContent = this.state.turn;
+        document.getElementById('encounter').textContent = this.state.enemies.some(e=>e.isBoss) ? '领主决战' :
+            this.state.enemies.some(e=>e.isElite) ? '精英挑战' : '普通战斗';
+        document.getElementById('phase').textContent = this.state.battleEnded?'战斗结束':this.state.isPlayerTurn?'你的回合':'敌方行动';
+        document.getElementById('end-turn-btn').disabled = this.state.battleEnded || !this.state.isPlayerTurn;
     }
 };
 
@@ -885,9 +877,9 @@ window.Game = Game;
 // 启动入口（页面加载完成后）
 // ============================================================
 document.addEventListener('DOMContentLoaded', () => {
-    console.log('🎮 代码地下城已加载！');
-    console.log('💡 点击"开始冒险"开始游戏');
-    // ⚠️ DEBUG_MODE：主菜单显示调试按钮
+    console.log('代码地下城已加载！');
+    console.log('点击"开始冒险"开始游戏');
+    // DEBUG_MODE：主菜单显示调试按钮
     if (typeof GameMap !== 'undefined' && GameMap.DEBUG_MODE) {
         const debugBtn = document.getElementById('debug-floor-btn');
         if (debugBtn) debugBtn.style.display = 'inline-block';

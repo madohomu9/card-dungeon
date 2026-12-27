@@ -10,30 +10,19 @@
     <!-- ========== 主菜单界面 ========== -->
     <div id="menu-screen" class="screen active">
         <div class="menu-container">
+            <div class="emblem"><img class="pixel" src="assets/ui/crown.png" alt=""></div>
             <h1 class="game-title">代码地下城</h1>
-            <p class="game-subtitle">Code Dungeon</p>
-            <div class="menu-art">
-                <pre class="ascii-art">
-   ╔══════════════════════════════════╗
-   ║  ⚔️   💻   🛡️   🗡️   💀   🟢   ║
-   ║                                  ║
-   ║       ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓        ║
-   ║       ▓ 进入代码世界 ▓        ║
-   ║       ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓        ║
-   ║                                  ║
-   ╚══════════════════════════════════╝
-                </pre>
-            </div>
+            <p class="game-subtitle">CODE DUNGEON</p>
             <div class="menu-buttons">
-                <button class="btn btn-primary" onclick="GameMap.startExplore()">🗺️ 地下城探索</button>
-                <button class="btn btn-secondary" onclick="Game.startNewGame()">⚔️ 连续战斗</button>
-                <button class="btn btn-secondary" onclick="Game.viewDeck()">🃏 查看卡组</button>
-                <button class="btn btn-secondary" onclick="Game.showHelp()">📖 游戏说明</button>
-                <!-- ⚠️ DEBUG_MODE：开发测试用，正式发布时隐藏 -->
-                <button id="debug-floor-btn" class="btn btn-secondary" style="display:none;background:#666;color:#ccc;" onclick="GameMap.debugJumpToFloor()">🔧 调试：跳到指定楼层</button>
+                <button class="btn btn-primary" onclick="GameMap.startExplore()">开始冒险</button>
+                <button class="btn btn-secondary" onclick="Game.startNewGame()">连续战斗</button>
+                <button class="btn btn-secondary" onclick="Game.viewDeck()">查看卡组</button>
+                <button class="btn btn-secondary" onclick="Game.showHelp()">游戏说明</button>
+                <!-- DEBUG_MODE：开发测试用，正式发布时隐藏 -->
+                <button id="debug-floor-btn" class="btn btn-secondary" style="display:none;" onclick="GameMap.debugJumpToFloor()">调试：跳到指定楼层</button>
             </div>
             <div class="menu-footer">
-                <p>V0.4.4 | 地下城探索与卡牌战斗</p>
+                <p>V0.5.4</p>
             </div>
         </div>
     </div>
@@ -41,10 +30,10 @@
     <!-- ========== 游戏说明界面 ========== -->
     <div id="help-screen" class="screen">
         <div class="help-container">
-            <h2 class="help-title">📖 游戏说明</h2>
+            <h2 class="help-title">游戏说明</h2>
             <div class="help-content">
                 <section class="help-section">
-                    <h3>🎮 游戏玩法</h3>
+                    <h3>游戏玩法</h3>
                     <p>《代码地下城》是一款回合制卡牌游戏。你将深入代码地下城，与各种代码怪物战斗。</p>
                     <p>探索模式共四层。连续战斗模式共八场。</p>
                     <p>用 WASD、方向键或点击相邻格移动。悬停怪物查看敌情，踏入怪物格开战。胜利后选牌或跳过，再点继续冒险。</p>
@@ -53,7 +42,7 @@
                 </section>
 
                 <section class="help-section">
-                    <h3>⚡ 回合机制</h3>
+                    <h3>回合机制</h3>
                     <ul>
                         <li>每回合开始时，你会获得 <span class="highlight">3 点能量</span></li>
                         <li>从抽牌堆抽取 <span class="highlight">5 张手牌</span></li>
@@ -64,31 +53,12 @@
                 </section>
 
                 <section class="help-section">
-                    <h3>🃏 卡牌介绍</h3>
-                    <div class="card-preview">
-                        <div class="preview-card attack">
-                            <div class="pc-icon">⚔️</div>
-                            <div class="pc-name">打击</div>
-                            <div class="pc-cost">1 能量</div>
-                            <div class="pc-desc">造成 6 点伤害</div>
-                        </div>
-                        <div class="preview-card skill">
-                            <div class="pc-icon">🛡️</div>
-                            <div class="pc-name">防御</div>
-                            <div class="pc-cost">1 能量</div>
-                            <div class="pc-desc">获得 5 点护盾</div>
-                        </div>
-                        <div class="preview-card attack">
-                            <div class="pc-icon">🗡️</div>
-                            <div class="pc-name">重击</div>
-                            <div class="pc-cost">2 能量</div>
-                            <div class="pc-desc">造成 12 点伤害</div>
-                        </div>
-                    </div>
+                    <h3>卡牌介绍</h3>
+                    <div class="card-preview" id="sample-deck"></div>
                 </section>
 
                 <section class="help-section">
-                    <h3>💡 小贴士</h3>
+                    <h3>小贴士</h3>
                     <ul>
                         <li>护盾可以抵挡伤害，每回合结束时会消失</li>
                         <li>注意观察敌人的下一次行动意图！</li>
@@ -103,58 +73,29 @@
 
     <!-- ========== 战斗界面 ========== -->
     <div id="battle-screen" class="screen">
-        <!-- 顶部状态栏 -->
         <div class="battle-header">
-            <div class="floor-info">
-                <span class="floor-label">第</span>
-                <span id="floor-number" class="floor-number">1</span>
-                <span class="floor-label">层</span>
-            </div>
-            <div class="turn-info">
-                <span class="turn-label">回合</span>
-                <span id="turn-number" class="turn-number">1</span>
-            </div>
+            <strong id="floor-number"></strong>
+            <span id="encounter"></span>
+            <span>回合 <b id="turn-number">1</b></span>
+            <span class="mana">能量 <b id="top-energy"></b></span>
             <button class="btn btn-small btn-quit" onclick="Game.backToMenu()">退出</button>
         </div>
-
-        <!-- 战斗区域 -->
         <div class="battle-area">
-            <!-- 怪物区域 -->
-            <div class="enemy-area">
-                <div id="enemies-container" class="enemies-container">
-                    <!-- 动态生成怪物 -->
+            <div id="adventurer" class="fighter">
+                <div class="intent" id="phase"></div>
+                <div class="figure"><img class="pixel" src="assets/characters/knight.png" alt="冒险者"></div>
+                <div class="vitals">
+                    <b>冒险者</b>
+                    <div class="health"><div id="hp-bar"></div></div>
+                    <span id="hp-text"></span> · <span id="shield-text"></span>
                 </div>
             </div>
-
-            <!-- VS 分隔 -->
-            <div class="vs-divider">
-                <span class="vs-text">⚔ VS ⚔</span>
-            </div>
-
-            <!-- 玩家区域 -->
-            <div class="player-area">
-                <div class="player-info">
-                    <div class="player-avatar">🧙‍♂️</div>
-                    <div class="player-stats">
-                        <div class="stat-row hp-row">
-                            <span class="stat-icon">❤️</span>
-                            <div class="stat-bar-wrap">
-                                <div id="hp-bar" class="stat-bar hp-bar"></div>
-                            </div>
-                            <span id="hp-text" class="stat-text">50/50</span>
-                        </div>
-                        <div class="stat-row">
-                            <span class="stat-icon">🛡️</span>
-                            <span id="shield-text" class="stat-text">护盾: 0</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <div id="enemies-container"></div>
         </div>
 
         <!-- 战斗日志 -->
         <div class="battle-log">
-            <div class="log-header">📜 战斗日志</div>
+            <div class="log-header">战斗日志</div>
             <div id="log-content" class="log-content">
                 <!-- 动态追加日志 -->
             </div>
@@ -164,8 +105,9 @@
         <div class="card-area">
             <!-- 左侧：抽牌堆 -->
             <div class="deck-info">
+                <div class="mana">能量 <b id="energy-text">3</b> / 3</div>
                 <div class="pile draw-pile">
-                    <div class="pile-icon">📚</div>
+                    <div class="pile-icon"></div>
                     <div class="pile-count" id="draw-count">0</div>
                     <div class="pile-label">抽牌堆</div>
                 </div>
@@ -179,7 +121,7 @@
             <!-- 右侧：弃牌堆 & 结束回合 -->
             <div class="right-actions">
                 <div class="pile discard-pile">
-                    <div class="pile-icon">🗑️</div>
+                    <div class="pile-icon"></div>
                     <div class="pile-count" id="discard-count">0</div>
                     <div class="pile-label">弃牌堆</div>
                 </div>
@@ -189,23 +131,17 @@
             </div>
         </div>
 
-        <!-- 能量显示 -->
-        <div class="energy-display">
-            <span class="energy-icon">⚡</span>
-            <span id="energy-text" class="energy-text">3</span>
-            <span class="energy-max">/ 3</span>
-        </div>
     </div>
 
     <!-- ========== 结算界面（胜利/失败） ========== -->
     <div id="result-screen" class="screen">
         <div class="result-container">
-            <div id="result-icon" class="result-icon">🏆</div>
+            <div id="result-icon" class="result-icon"></div>
             <h2 id="result-title" class="result-title">战斗胜利！</h2>
             <p id="result-desc" class="result-desc">你击败了所有怪物！</p>
             <div class="result-buttons">
                 <button id="next-floor-btn" class="btn btn-primary" onclick="Game.nextFloor()">继续下一层 →</button>
-                <button id="restart-floor-btn" class="btn btn-secondary" onclick="Game.restartBattle()">🔄 重新挑战本层</button>
+                <button id="restart-floor-btn" class="btn btn-secondary" onclick="Game.restartBattle()">重新挑战本层</button>
                 <button class="btn btn-secondary" onclick="Game.backToMenu()">← 返回主菜单</button>
             </div>
         </div>
@@ -214,16 +150,16 @@
     <!-- ========== 奖励界面（战斗胜利后三选一） ========== -->
     <div id="reward-screen" class="screen">
         <div class="reward-container">
-            <h2 class="reward-title">🎁 战斗胜利！选择一张奖励卡牌</h2>
+            <h2 class="reward-title">战斗胜利！选择一张奖励卡牌</h2>
             <p class="reward-subtitle">选择后该卡会永久加入你的卡组</p>
             <div id="reward-cards-container" class="reward-cards">
                 <!-- 动态生成三张奖励卡 -->
             </div>
             <div class="reward-buttons">
-                <button id="reward-skip-btn" class="btn btn-secondary" onclick="Game.skipReward()">⏭️ 跳过奖励</button>
+                <button id="reward-skip-btn" class="btn btn-secondary" onclick="Game.skipReward()">跳过奖励</button>
                 <button class="btn btn-primary" onclick="Game.confirmRewardAndNext()">继续冒险 →</button>
             </div>
-            <button class="btn btn-small btn-secondary reward-view-deck" onclick="Game.viewDeck()">🃏 查看当前卡组</button>
+            <button class="btn btn-small btn-secondary reward-view-deck" onclick="Game.viewDeck()">查看当前卡组</button>
         </div>
     </div>
 
@@ -231,7 +167,7 @@
     <div id="deck-modal" class="deck-modal">
         <div class="deck-modal-content">
             <div class="deck-modal-header">
-                <h3>🃏 当前卡组</h3>
+                <h3 id="deck-title">当前卡组</h3>
                 <button class="btn btn-small btn-secondary" onclick="Game.closeDeck()">✕ 关闭</button>
             </div>
             <div id="deck-list" class="deck-list"></div>
@@ -242,10 +178,11 @@
     <div id="shop-modal" class="deck-modal">
         <div class="deck-modal-content shop-modal-content">
             <div class="deck-modal-header">
-                <h3>🧑‍⚖️ 商人 - 选择商品</h3>
+                <h3>旅行商人</h3>
                 <button class="btn btn-small btn-secondary" onclick="GameMap.closeShop()">✕ 离开</button>
             </div>
-            <div class="shop-gold-bar">💰 当前金币: <span id="shop-gold-display">0</span></div>
+            <img class="pixel merchant-art" src="assets/backgrounds/merchant.png" alt="旅行商人">
+            <div class="shop-gold-bar">当前金币: <span id="shop-gold-display">0</span></div>
             <div id="shop-items-list" class="shop-items-list">
                 <!-- 动态生成商品 -->
             </div>
@@ -256,7 +193,7 @@
     <div id="exit-modal" class="deck-modal">
         <div class="deck-modal-content">
             <div class="deck-modal-header">
-                <h3>🚪 准备离开本层？</h3>
+                <h3>准备离开本层？</h3>
             </div>
             <div class="exit-info">
                 <div class="exit-row"><span>当前楼层:</span><span id="exit-floor-name">-</span></div>
@@ -267,9 +204,9 @@
                 <div class="exit-row"><span>当前金币:</span><span id="exit-gold">-</span></div>
                 <div class="exit-row exit-next"><span>下一层:</span><span id="exit-next-floor">-</span></div>
             </div>
-            <div class="exit-warning">⚠️ 离开后无法返回本层</div>
+            <div class="exit-warning">离开后无法返回本层</div>
             <div class="exit-buttons">
-                <button class="btn btn-primary" onclick="GameMap.confirmExit()">确认进入下一层</button>
+                <button id="exit-confirm" class="btn btn-primary" onclick="GameMap.confirmExit()">确认进入下一层</button>
                 <button class="btn btn-secondary" onclick="GameMap.cancelExit()">继续探索本层</button>
             </div>
         </div>
@@ -280,15 +217,15 @@
         <!-- 顶部 HUD -->
         <div class="map-header">
             <div class="map-hud-left">
-                <span class="map-hud-item">🏰 <span id="explore-floor">1</span></span>
-                <span class="map-hud-item">❤️ <span id="explore-hp-text">50/50</span></span>
+                <span class="map-hud-item"><span id="explore-floor">1</span></span>
+                <span class="map-hud-item">生命 <span id="explore-hp-text">50/50</span></span>
             </div>
             <div class="map-hud-right">
-                <span class="map-hud-item">💰 <span id="explore-gold">0</span></span>
-                <span class="map-hud-item">🟡 <span id="explore-keys">0/2</span></span>
-                <span class="map-hud-item">🔵 <span id="explore-keys-blue">0</span></span>
-                <span class="map-hud-item">🔴 <span id="explore-keys-red">0</span></span>
-                <button class="btn btn-small btn-secondary" onclick="Game.viewDeck()">🃏 卡组</button>
+                <span class="map-hud-item"><img class="pixel mini" src="assets/ui/coin.png" alt="金"> <span id="explore-gold">0</span></span>
+                <span class="map-hud-item"><img class="pixel mini" src="assets/items/key_yellow.png" alt="黄"> <span id="explore-keys">0/2</span></span>
+                <span class="map-hud-item"><img class="pixel mini" src="assets/items/key_blue.png" alt="蓝"> <span id="explore-keys-blue">0</span></span>
+                <span class="map-hud-item"><img class="pixel mini" src="assets/items/key_red.png" alt="红"> <span id="explore-keys-red">0</span></span>
+                <button class="btn btn-small btn-secondary" onclick="Game.viewDeck()">卡组</button>
                 <button class="btn btn-small btn-quit" onclick="GameMap.backToMenu()">退出</button>
             </div>
         </div>
@@ -298,21 +235,19 @@
             <!-- 左侧信息栏 -->
             <div class="map-sidebar map-sidebar-left">
                 <div class="sidebar-section">
-                    <div class="sidebar-title">🎯 探索目标</div>
+                    <div class="sidebar-title">探索目标</div>
                     <div id="explore-goal" class="sidebar-text">收集黄色钥匙，到达出口</div>
                 </div>
                 <div class="sidebar-section">
-                    <div class="sidebar-title">🗝️ 钥匙进度</div>
-                    <div class="sidebar-text">🟡 黄色: <span id="sidebar-yellow-keys">0/2</span></div>
-                    <div class="sidebar-text">🔵 蓝色: <span id="sidebar-blue-keys">0</span></div>
-                    <div class="sidebar-text">🔴 红色: <span id="sidebar-red-keys">0</span></div>
+                    <div class="sidebar-title">钥匙进度</div>
+                    <div class="sidebar-text">黄 · 出口: <span id="sidebar-yellow-keys">0/2</span></div>
+                    <div class="sidebar-text">蓝 · 选牌: <span id="sidebar-blue-keys">0</span></div>
+                    <div class="sidebar-text">红 · 精英: <span id="sidebar-red-keys">0</span></div>
                 </div>
                 <div class="sidebar-section">
-                    <div class="sidebar-title">📖 图例</div>
-                    <div class="sidebar-text">🧙 玩家 | 👹 普通怪 | 👺 精英 | 👑 Boss</div>
-                    <div class="sidebar-text">🟡 出口 | 🔵 选牌 | 🔴 精英<br>🚪 彩门 | 🎴 卡牌宝箱<br>🔧 机关 | ✅ 已启动<br>🚧 机关门 | 🟩 已开启</div>
-                    <div class="sidebar-text">📦 宝箱 | ⛺ 休息 | 🧑‍⚖️ 商人</div>
-                    <div class="sidebar-text">❓ 事件 | 🔒 出口<br>WASD / 方向键 / 点击相邻格</div>
+                    <div class="sidebar-title">地下城图例</div>
+                    <div id="legend"></div>
+                    <p class="hint">WASD / 方向键<br>或点击相邻格移动</p>
                 </div>
             </div>
 
@@ -324,11 +259,12 @@
             <!-- 右侧信息栏 -->
             <div class="map-sidebar map-sidebar-right">
                 <div class="sidebar-section">
-                    <div class="sidebar-title">👹 怪物预览</div>
+                    <div class="sidebar-title">探索情报</div>
+                    <p class="hint">悬停查看敌情与物品</p>
                     <div id="monster-preview" style="display:none;"></div>
                 </div>
                 <div class="sidebar-section">
-                    <div class="sidebar-title">📜 探索日志</div>
+                    <div class="sidebar-title">探索日志</div>
                     <div id="explore-log-content" class="log-content"></div>
                 </div>
             </div>
@@ -337,8 +273,9 @@
 
     <!-- V0.4 神秘事件弹窗 -->
     <div id="event-modal" class="deck-modal">
-        <div class="deck-modal-content" style="max-width:400px;">
-            <h3 id="event-title">❓ 神秘事件</h3>
+        <div class="deck-modal-content event-sheet">
+            <div id="event-art"></div>
+            <h3 id="event-title">神秘事件</h3>
             <p id="event-desc" style="margin:10px 0;color:var(--text-secondary);"></p>
             <div id="event-options"></div>
         </div>
@@ -347,6 +284,7 @@
     <!-- ========== 脚本加载顺序 ========== -->
     <script src="cards.js"></script>
     <script src="enemies.js"></script>
+    <script src="art.js"></script>
     <script src="map.js"></script>
     <script src="game.js"></script>
 </body>
