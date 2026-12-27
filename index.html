@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -25,9 +25,12 @@
                 </pre>
             </div>
             <div class="menu-buttons">
-                <button class="btn btn-primary" onclick="Game.startNewGame()">⚔️ 开始冒险</button>
+                <button class="btn btn-primary" onclick="GameMap.startExplore()">🗺️ 地下城探索</button>
+                <button class="btn btn-secondary" onclick="Game.startNewGame()">⚔️ 连续战斗</button>
                 <button class="btn btn-secondary" onclick="Game.viewDeck()">🃏 查看卡组</button>
                 <button class="btn btn-secondary" onclick="Game.showHelp()">📖 游戏说明</button>
+                <!-- ⚠️ DEBUG_MODE：开发测试用，正式发布时隐藏 -->
+                <button id="debug-floor-btn" class="btn btn-secondary" style="display:none;background:#666;color:#ccc;" onclick="GameMap.debugJumpToFloor()">🔧 调试：跳到指定楼层</button>
             </div>
             <div class="menu-footer">
                 <p>v0.1.0 | 回合制卡牌游戏</p>
@@ -199,7 +202,7 @@
             <p id="result-desc" class="result-desc">你击败了所有怪物！</p>
             <div class="result-buttons">
                 <button id="next-floor-btn" class="btn btn-primary" onclick="Game.nextFloor()">继续下一层 →</button>
-                <button class="btn btn-secondary" onclick="Game.restartBattle()">🔄 重新挑战本层</button>
+                <button id="restart-floor-btn" class="btn btn-secondary" onclick="Game.restartBattle()">🔄 重新挑战本层</button>
                 <button class="btn btn-secondary" onclick="Game.backToMenu()">← 返回主菜单</button>
             </div>
         </div>
@@ -228,15 +231,81 @@
                 <h3>🃏 当前卡组</h3>
                 <button class="btn btn-small btn-secondary" onclick="Game.closeDeck()">✕ 关闭</button>
             </div>
-            <div id="deck-list" class="deck-list">
-                <!-- 动态生成卡组行 -->
+            <div id="deck-list" class="deck-list"></div>
+        </div>
+    </div>
+
+    <!-- ========== 商人商店弹窗 ========== -->
+    <div id="shop-modal" class="deck-modal">
+        <div class="deck-modal-content shop-modal-content">
+            <div class="deck-modal-header">
+                <h3>🧑‍⚖️ 商人 - 选择商品</h3>
+                <button class="btn btn-small btn-secondary" onclick="GameMap.closeShop()">✕ 离开</button>
+            </div>
+            <div class="shop-gold-bar">💰 当前金币: <span id="shop-gold-display">0</span></div>
+            <div id="shop-items-list" class="shop-items-list">
+                <!-- 动态生成商品 -->
             </div>
         </div>
     </div>
 
-    <!-- ========== 脚本加载顺序：配置数据在前，核心逻辑在后 ========== -->
+    <!-- ========== 出口确认弹窗 ========== -->
+    <div id="exit-modal" class="deck-modal">
+        <div class="deck-modal-content">
+            <div class="deck-modal-header">
+                <h3>🚪 准备离开本层？</h3>
+            </div>
+            <div class="exit-info">
+                <div class="exit-row"><span>当前楼层:</span><span id="exit-floor-name">-</span></div>
+                <div class="exit-row"><span>已收集钥匙:</span><span id="exit-keys">-</span></div>
+                <div class="exit-row"><span>击败怪物:</span><span id="exit-monsters">-</span></div>
+                <div class="exit-row"><span>开启宝箱:</span><span id="exit-chests">-</span></div>
+                <div class="exit-row"><span>当前生命:</span><span id="exit-hp">-</span></div>
+                <div class="exit-row"><span>当前金币:</span><span id="exit-gold">-</span></div>
+                <div class="exit-row exit-next"><span>下一层:</span><span id="exit-next-floor">-</span></div>
+            </div>
+            <div class="exit-warning">⚠️ 离开后无法返回本层</div>
+            <div class="exit-buttons">
+                <button class="btn btn-primary" onclick="GameMap.confirmExit()">确认进入下一层</button>
+                <button class="btn btn-secondary" onclick="GameMap.cancelExit()">继续探索本层</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 地图探索界面 ========== -->
+    <div id="map-screen" class="screen">
+        <!-- 顶部 HUD -->
+        <div class="map-header">
+            <div class="map-hud-left">
+                <span class="map-hud-item">🏰 第 <span id="explore-floor">1</span> 层</span>
+                <span class="map-hud-item">❤️ <span id="explore-hp-text">50/50</span></span>
+            </div>
+            <div class="map-hud-right">
+                <span class="map-hud-item">💰 <span id="explore-gold">0</span></span>
+                <span class="map-hud-item">🗝️ <span id="explore-keys">0/2</span></span>
+                <button class="btn btn-small btn-secondary" onclick="Game.viewDeck()">🃏 卡组</button>
+                <button class="btn btn-small btn-quit" onclick="GameMap.backToMenu()">退出</button>
+            </div>
+        </div>
+
+        <!-- 地图主体 -->
+        <div class="map-container">
+            <div id="map-grid" class="map-grid">
+                <!-- 动态生成格子 -->
+            </div>
+        </div>
+
+        <!-- 探索日志 -->
+        <div class="explore-log">
+            <div class="log-header">📜 探索日志</div>
+            <div id="explore-log-content" class="log-content"></div>
+        </div>
+    </div>
+
+    <!-- ========== 脚本加载顺序 ========== -->
     <script src="cards.js"></script>
     <script src="enemies.js"></script>
+    <script src="map.js"></script>
     <script src="game.js"></script>
 </body>
 </html>

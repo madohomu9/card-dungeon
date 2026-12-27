@@ -64,7 +64,24 @@ const ENEMIES = {
         ]
     },
 
-    // ========== 怪物波次配置（方便后续地图扩展） ==========
+    // ========== 深渊领主（最终Boss） ==========
+    abyssal_lord: {
+        id: 'abyssal_lord',
+        name: '深渊领主',
+        maxHp: 100,
+        icon: '👹',
+        color: '#dc2626',
+        isBoss: true,
+        enrageThreshold: 0.5,      // 血量低于50%触发狂暴
+        enraged: false,             // 是否已狂暴（只触发一次）
+        enrageDamageBonus: 3,        // 狂暴后攻击+3
+        actions: [
+            { type: 'attack', damage: 12, description: '重击' },
+            { type: 'defend', shield: 10, description: '防御姿态' },
+            { type: 'attack', damage: 7, times: 2, description: '连续攻击' },
+            { type: 'attack', damage: 9, description: '暗影冲击' }
+        ]
+    },
     waves: [
         ['slime'],                    // 第1层
         ['slime', 'slime'],           // 第2层

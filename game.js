@@ -1,4 +1,4 @@
-/**
+﻿/**
  * game.js - 游戏核心逻辑
  * 包含：状态管理、玩家系统、怪物系统、卡牌系统、战斗循环、UI渲染
  */
@@ -17,9 +17,9 @@ const Game = {
 
     // ---------- 游戏状态 ----------
     state: {
-        screen: 'menu',         // 当前界面：menu | help | battle | result | reward
+        screen: 'menu',         // 当前界面：menu | help | battle | result | reward | map
         turn: 0,                // 当前回合数
-        floor: 0,               // 当前层数（0-7）
+        floor: 0,               // 当前层数（0-7，连续战斗模式的层数）
         player: null,           // 玩家数据
         enemies: [],            // 怪物列表
         drawPile: [],           // 抽牌堆（当前战斗）
@@ -28,9 +28,11 @@ const Game = {
         selectedEnemyIndex: 0,  // 当前选中的怪物索引
         isPlayerTurn: true,     // 是否是玩家回合
         battleEnded: false,     // 战斗是否已结束（防止结束后继续出牌/回合）
-        permanentDeck: [],      // ⚠️ 永久卡组（整个冒险过程累积的卡牌 ID 数组）
-        rewardCards: [],        // ⚠️ 当前可选择的奖励卡牌
-        rewardLocked: false,    // ⚠️ 奖励是否已选择/跳过（防止重复点击）
+        permanentDeck: [],      // 永久卡组（整个冒险过程累积的卡牌 ID 数组）
+        rewardCards: [],        // 当前可选择的奖励卡牌
+        rewardLocked: false,    // 奖励是否已选择/跳过（防止重复点击）
+        fromMap: false,         // ⚠️ 是否从地图探索模式进入的战斗
+        gameMode: 'menu',       // ⚠️ 显式游戏模式: 'menu' | 'explore' | 'battle'
         battleLog: []           // 战斗日志
     },
 
@@ -58,34 +60,38 @@ const Game = {
     // 新游戏初始化
     // ============================================================
     startNewGame() {
-        // ⚠️ 重置永久卡组为起始卡组
+        // 重置永久卡组为起始卡组
         this.state.permanentDeck = [...CARDS.starter_deck];
         this.state.floor = 0;
+        this.state.fromMap = false;  // 连续战斗模式明确置 false
+        this.state.gameMode = 'battle';  // ⚠️ 显式标记为连续战斗模式
         this.startBattle();
     },
 
     nextFloor() {
-        // 先解锁奖励状态（进入下一层前）
         this.state.rewardLocked = false;
-
+        this.state.fromMap = false;  // 连续战斗模式
+        this.state.gameMode = 'battle';  // 连续战斗模式
         if (this.state.floor >= this.CONFIG.MAX_FLOOR - 1) {
-            // 通关
             this.showFinalVictory();
             return;
         }
         this.state.floor++;
-        this.startBattle(true);  // 保留玩家剩余生命值
+        this.startBattle(true);
     },
 
     restartBattle() {
+        this.state.fromMap = false;
+        this.state.gameMode = 'battle';  // 连续战斗模式
         this.startBattle();
     },
 
     /**
      * 开始一场战斗
      * @param {boolean} [keepPlayerHp=false] 是否保留上一场战斗的玩家生命值
+     * @param {string[]} [enemyIds=null] 可选：指定怪物 ID 数组。不传则按 floor 取波次
      */
-    startBattle(keepPlayerHp) {
+    startBattle(keepPlayerHp, enemyIds) {
         // 初始化玩家（下一层时保留剩余生命）
         const prevHp = (keepPlayerHp && this.state.player) ? this.state.player.hp : null;
         this.state.player = {
@@ -96,8 +102,10 @@ const Game = {
             maxEnergy: this.CONFIG.PLAYER_ENERGY
         };
 
-        // 初始化怪物
-        this.state.enemies = getWaveEnemies(this.state.floor);
+        // 初始化怪物：有指定 ID 用指定，否则按 floor 取
+        this.state.enemies = enemyIds
+            ? enemyIds.map(id => createEnemyInstance(id)).filter(e => e !== null)
+            : getWaveEnemies(this.state.floor);
 
         // ⚠️ 从永久卡组复制并洗牌，生成当前战斗的抽牌堆
         this.state.drawPile = buildBattleDeck(this.state.permanentDeck);
@@ -113,10 +121,21 @@ const Game = {
 
         // 切换到战斗界面并开始第一回合
         this.showScreen('battle-screen');
-        this.addLog('system', `⚔️ 进入第 ${this.state.floor + 1} 层！`);
+        const floorLabel = this.state.fromMap ? GameMap.state.floorIndex + 1 : this.state.floor + 1;
+        this.addLog('system', `⚔️ 进入第 ${floorLabel} 层！`);
         
         this.autoSelectEnemy();
         this.startPlayerTurn();
+    },
+
+    /**
+     * 从地图探索模式进入战斗
+     * @param {string[]} enemyIds 怪物 ID 数组
+     */
+    startBattleFromMap(enemyIds) {
+        this.state.fromMap = true;
+        // 地图模式下玩家数据由 GameMap.startExplore 初始化后保留在 Game.state.player
+        this.startBattle(true, enemyIds);
     },
 
     // ============================================================
@@ -223,12 +242,22 @@ const Game = {
         const intent = enemy.intent;
         if (!intent) return;
 
+        // ⚠️ Boss 狂暴机制：血量低于50%时攻击+3（只触发一次）
+        let damageBonus = 0;
+        if (enemy.isBoss && !enemy.enraged && enemy.hp <= enemy.maxHp * 0.5) {
+            enemy.enraged = true;
+            damageBonus = enemy.enrageDamageBonus || 3;
+            this.addLog('enemy', `😡 ${enemy.name} 进入狂暴状态！攻击力+${damageBonus}`);
+        } else if (enemy.isBoss && enemy.enraged) {
+            damageBonus = enemy.enrageDamageBonus || 3;
+        }
+
         switch (intent.type) {
             case 'attack': {
                 const times = intent.times || 1;
                 let totalDamage = 0;
                 for (let i = 0; i < times; i++) {
-                    const dmg = this.dealDamageToPlayer(intent.damage);
+                    const dmg = this.dealDamageToPlayer(intent.damage + damageBonus);
                     totalDamage += dmg.dealt;
                 }
                 this.addLog('enemy', `${enemy.icon} ${enemy.name} 使用「${intent.description}」造成 ${totalDamage} 点伤害`);
@@ -484,15 +513,10 @@ const Game = {
     },
 
     showVictory() {
-        this.state.battleEnded = true;  // 阻止后续出牌/回合
+        this.state.battleEnded = true;
 
-        // ⚠️ 最后一层直接通关结算
-        if (this.state.floor >= this.CONFIG.MAX_FLOOR - 1) {
-            this.showFinalVictory();
-            return;
-        }
-
-        // ⚠️ 其他层：生成奖励并显示奖励界面
+        // ⚠️ 地图探索模式 & 连续战斗模式：统一走"胜利 → 三选一卡牌奖励 → 下一步"
+        // 生成 3 张奖励卡并显示奖励界面
         this.state.rewardCards = generateRewardCards(3);
         this.state.rewardLocked = false;
         this.showRewardScreen();
@@ -508,8 +532,30 @@ const Game = {
 
         document.getElementById('result-icon').textContent = '💀';
         document.getElementById('result-title').textContent = '战斗失败';
-        document.getElementById('result-desc').textContent = '你被怪物击败了…… 再接再厉！';
-        document.getElementById('next-floor-btn').style.display = 'none';
+
+        const restartBtn = document.getElementById('restart-floor-btn');
+
+        if (this.state.gameMode === 'explore') {
+            // ⚠️ 地图探索模式失败：重新挑战当前楼层地图
+            document.getElementById('result-desc').textContent = '你倒在了地下城深处…… 重新挑战本层吧！';
+            document.getElementById('next-floor-btn').style.display = 'none';
+            if (restartBtn) {
+                restartBtn.textContent = '🔄 重新挑战本层';
+                restartBtn.onclick = () => {
+                    this.state.fromMap = false;
+                    GameMap.retryFloor();  // 恢复当前楼层快照
+                };
+            }
+        } else {
+            // 连续战斗测试模式失败
+            document.getElementById('result-desc').textContent = '你被怪物击败了…… 再接再厉！';
+            document.getElementById('next-floor-btn').style.display = 'none';
+            if (restartBtn) {
+                restartBtn.textContent = '🔄 重新挑战本层';
+                restartBtn.onclick = () => { this.state.fromMap = false; this.restartBattle(); };
+            }
+        }
+        this.state.fromMap = false;
     },
 
     showFinalVictory() {
@@ -593,12 +639,16 @@ const Game = {
      * （奖励界面上的"继续冒险"按钮）
      */
     confirmRewardAndNext() {
-        // 不管选了还是跳了，只要 rewardLocked=true 就允许继续
-        if (!this.state.rewardLocked) {
-            // 未选择时默认跳过
-            this.skipReward();
+        if (!this.state.rewardLocked) this.skipReward();
+
+        // ⚠️ 地图探索模式：奖励选完后返回地图
+        if (this.state.fromMap) {
+            this.state.fromMap = false;
+            GameMap.resumeAfterBattle('victory');
+            return;
         }
-        // 进入下一层
+
+        // 连续战斗模式：进入下一层
         this.nextFloor();
     },
 
@@ -834,4 +884,9 @@ window.Game = Game;
 document.addEventListener('DOMContentLoaded', () => {
     console.log('🎮 代码地下城已加载！');
     console.log('💡 点击"开始冒险"开始游戏');
+    // ⚠️ DEBUG_MODE：主菜单显示调试按钮
+    if (typeof GameMap !== 'undefined' && GameMap.DEBUG_MODE) {
+        const debugBtn = document.getElementById('debug-floor-btn');
+        if (debugBtn) debugBtn.style.display = 'inline-block';
+    }
 });

@@ -368,7 +368,8 @@ body {
 /* 怪物区域 */
 .enemy-area {
     display: flex;
-    gap: 30px;
+    flex-direction: row;
+    gap: 20px;
     justify-content: center;
     align-items: center;
     flex-wrap: wrap;
@@ -382,6 +383,7 @@ body {
     width: 180px;
     text-align: center;
     transition: all 0.2s ease;
+    flex-shrink: 0;
 }
 
 .enemy-card:hover {
@@ -964,4 +966,293 @@ body {
     .enemy-card {
         width: 140px;
     }
+}
+
+/* ========== 地图探索界面 ========== */
+#map-screen {
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+    height: 100vh;
+    box-sizing: border-box;
+    /* 覆盖 .screen.active 的居中约束，地图屏幕要撑满 */
+    justify-content: flex-start;
+    align-items: stretch;
+}
+
+#map-screen.active {
+    display: flex;
+    justify-content: flex-start;
+    align-items: stretch;
+}
+
+.map-header {
+    flex: 0 0 auto;           /* 不压缩，固定高度 */
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 16px;
+    background-color: var(--bg-panel);
+    border: 2px solid var(--border-dark);
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.map-hud-left, .map-hud-right {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.map-hud-item {
+    font-size: 14px;
+    color: var(--text-secondary);
+    padding: 3px 8px;
+    background-color: var(--bg-darker);
+    border: 1px solid var(--border-dark);
+}
+
+.map-hud-item span {
+    color: var(--accent-yellow);
+    font-weight: bold;
+}
+
+/* 地图容器 - 占据剩余空间，极小窗口可滚动 */
+.map-container {
+    flex: 1 1 auto;           /* 占据所有剩余空间 */
+    min-height: 0;            /* ⚠️ 关键：允许 flex 子项缩小到 0 */
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 4px;
+    background-color: var(--bg-darker);
+    border: 2px solid var(--border-dark);
+    overflow: auto;           /* 极小窗口兜底：允许滚动查看完整地图 */
+}
+
+/* 地图 grid - 尺寸由 JS 动态计算后写入内联样式 */
+.map-grid {
+    display: grid;
+    gap: 2px;
+    /* 不再使用 aspect-ratio / vmin / vw，尺寸全部由 JS 计算 */
+}
+
+.map-tile {
+    aspect-ratio: 1;          /* 每个格子保持正方形 */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--tile-font-size, 20px);
+    background-color: var(--bg-panel);
+    border: 1px solid var(--border-dark);
+    cursor: pointer;
+    transition: background-color 0.15s;
+    user-select: none;
+    line-height: 1;
+}
+
+.map-tile.wall {
+    background-color: var(--bg-card);
+    border-color: var(--border-light);
+    color: var(--text-dim);
+    cursor: not-allowed;
+}
+
+.map-tile.floor {
+    background-color: var(--bg-dark);
+    border-color: var(--border-dark);
+}
+
+.map-tile.monster {
+    background-color: rgba(239, 83, 80, 0.15);
+    border-color: var(--accent-red);
+    cursor: pointer;
+}
+
+.map-tile.monster:hover {
+    background-color: rgba(239, 83, 80, 0.3);
+}
+
+.map-tile.key {
+    background-color: rgba(255, 202, 40, 0.15);
+    border-color: var(--accent-yellow);
+}
+
+.map-tile.key:hover {
+    background-color: rgba(255, 202, 40, 0.3);
+}
+
+.map-tile.chest {
+    background-color: rgba(255, 167, 38, 0.15);
+    border-color: var(--accent-orange);
+}
+
+.map-tile.chest:hover {
+    background-color: rgba(255, 167, 38, 0.3);
+}
+
+.map-tile.exit {
+    background-color: rgba(79, 195, 247, 0.15);
+    border-color: var(--accent-blue);
+}
+
+.map-tile.exit:hover {
+    background-color: rgba(79, 195, 247, 0.3);
+}
+
+.map-tile.tile-player {
+    background-color: rgba(79, 195, 247, 0.35);
+    border-color: var(--accent-blue);
+    box-shadow: 0 0 12px rgba(79, 195, 247, 0.6);
+    cursor: default;
+    animation: player-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes player-pulse {
+    0%, 100% { box-shadow: 0 0 8px rgba(79, 195, 247, 0.4); }
+    50% { box-shadow: 0 0 16px rgba(79, 195, 247, 0.8); }
+}
+
+/* 探索日志 - 固定高度不收缩 */
+.explore-log {
+    flex: 0 0 auto;
+    height: 80px;
+    background-color: var(--bg-panel);
+    border: 2px solid var(--border-dark);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.explore-log .log-header {
+    padding: 4px 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background-color: var(--bg-darker);
+    border-bottom: 1px solid var(--border-dark);
+}
+
+.explore-log .log-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 10px;
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+/* ========== 探索模式专用响应式 ========== */
+@media (max-width: 700px) {
+    .map-hud-item { font-size: 12px; padding: 2px 6px; }
+    .map-grid { gap: 1px; }
+    #map-screen { padding: 5px; }
+}
+
+/* 商店样式 */
+.shop-gold-bar {
+    padding: 10px 15px;
+    background-color: var(--bg-darker);
+    border: 1px solid var(--border-dark);
+    margin-bottom: 10px;
+    color: var(--accent-yellow);
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.shop-items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.shop-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 15px;
+    background-color: var(--bg-dark);
+    border: 1px solid var(--border-dark);
+}
+
+.shop-item.sold-out {
+    opacity: 0.5;
+    border-color: var(--border-dark);
+}
+
+.shop-item-name {
+    color: var(--text-primary);
+    font-weight: bold;
+    font-size: 15px;
+    margin-bottom: 4px;
+}
+
+.shop-item-desc {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.shop-item-action {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.shop-item-cost {
+    color: var(--accent-yellow);
+    font-weight: bold;
+}
+
+.shop-buy-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* 出口确认弹窗 */
+.exit-info {
+    padding: 15px;
+    background-color: var(--bg-darker);
+    border: 1px solid var(--border-dark);
+    margin-bottom: 10px;
+}
+
+.exit-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px dashed var(--border-dark);
+    font-size: 14px;
+}
+
+.exit-row:last-child { border-bottom: none; }
+.exit-row span:first-child { color: var(--text-secondary); }
+.exit-row span:last-child { color: var(--accent-yellow); font-weight: bold; }
+.exit-next span:last-child { color: var(--accent-blue); }
+
+.exit-warning {
+    text-align: center;
+    color: var(--accent-red);
+    font-size: 13px;
+    padding: 8px;
+    margin-bottom: 10px;
+}
+
+.exit-buttons {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+
+/* ========== 菜单按钮 ========== */
+.menu-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    align-items: center;
+}
+
+.menu-buttons .btn {
+    min-width: 220px;
 }
