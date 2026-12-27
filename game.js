@@ -25,6 +25,7 @@ const Game = {
         drawPile: [],           // 抽牌堆（当前战斗）
         hand: [],               // 手牌
         discardPile: [],        // 弃牌堆
+        exhaustPile: [],        // 仅本场移出循环
         selectedEnemyIndex: 0,  // 当前选中的怪物索引
         isPlayerTurn: true,     // 是否是玩家回合
         battleEnded: false,     // 战斗是否已结束（防止结束后继续出牌/回合）
@@ -99,6 +100,7 @@ const Game = {
 
     startBattle(keepPlayerHp, enemyIds) {
         this.battleId = Symbol();
+        this.nextPlayAt = 0;
         Art.cues.clear();
         // 初始化玩家（下一层时保留剩余生命）
         const prevHp = (keepPlayerHp && this.state.player) ? this.state.player.hp : null;
@@ -115,6 +117,7 @@ const Game = {
             ? enemyIds.map(id => createEnemyInstance(id)).filter(e => e !== null)
             : getWaveEnemies(this.state.floor);
 
+        this.resetCombatStatus();
         // 从永久卡组复制并洗牌，生成当前战斗的抽牌堆
         this.state.drawPile = buildBattleDeck(this.state.permanentDeck);
         this.state.hand = [];
@@ -155,6 +158,7 @@ const Game = {
      * 开始玩家回合
      */
     startPlayerTurn() {
+        this.setStatus(this.state.player,'counter',0);
         this.state.turn++;
         this.state.isPlayerTurn = true;
 
@@ -178,6 +182,7 @@ const Game = {
         // 战斗已结束或不是玩家回合时，禁止继续
         if (this.state.battleEnded || !this.state.isPlayerTurn) return;
         this.state.isPlayerTurn = false;
+        this.decay(this.state.player,'vulnerable');
 
         document.querySelectorAll('#hand-container .face').forEach(el=>Art.fly(el,true));
         // 将所有手牌弃掉
@@ -199,64 +204,41 @@ const Game = {
      * 怪物回合
      */
     enemyTurn() {
-        // 战斗已结束则不再执行怪物行动
-        if (this.state.battleEnded) return;
-
-        const aliveEnemies = this.state.enemies.filter(e => e.hp > 0);
-
-        // 边界：所有怪物已死（玩家出牌阶段刚好清完），直接跳过怪物回合
-        if (aliveEnemies.length === 0) {
-            if (!this.checkBattleEnd()) {
+        if (this.state.isPlayerTurn || this.checkBattleEnd()) return;
+        const queue = this.state.enemies.filter(e => e.hp > 0);
+        for (const enemy of queue) this.tick(enemy,'poison');
+        this.renderBattle();
+        // 按顺序推进，最后一个行动者即使被状态击杀也能结束阶段。
+        const next = () => {
+            if (this.checkBattleEnd()) return;
+            while (queue.length && !queue[0].hp) queue.shift();
+            const enemy = queue.shift();
+            if (!enemy) {
                 this.advanceEnemyIntents();
                 this.startPlayerTurn();
+                return;
             }
-            return;
-        }
-
-        // 依次让每个活着的怪物行动
-        let actionDelay = 0;
-        aliveEnemies.forEach((enemy) => {
-            this.battleDelay(() => {
-                // 每次执行前都检查战斗是否已结束
-                if (this.state.battleEnded || enemy.hp <= 0) return;
-                this.executeEnemyAction(enemy);
-
-                // 所有怪物行动完后，检查胜负并开始新回合
-                if (this.isLastEnemy(enemy)) {
-                    this.battleDelay(() => {
-                        if (this.state.battleEnded) return;  // 二次守卫
-                        if (this.checkBattleEnd()) return;
-                        // 更新怪物意图（循环下一个行动）
-                        this.advanceEnemyIntents();
-                        this.startPlayerTurn();
-                    }, 500);
-                }
-                this.renderBattle();
-            }, actionDelay);
-            actionDelay += 400;
-        });
+            this.executeEnemyAction(enemy);
+            if (!this.checkBattleEnd()) {
+                this.decay(enemy,'vulnerable');
+                this.battleDelay(next,400);
+            }
+            this.renderBattle();
+        };
+        next();
     },
 
-    /**
-     * 判断是否是最后一个要行动的怪物
-     */
-    isLastEnemy(enemy) {
-        const aliveEnemies = this.state.enemies.filter(e => e.hp > 0);
-        return aliveEnemies[aliveEnemies.length - 1] === enemy;
-    },
-
-    /**
-     * 执行单个怪物的行动
-     */
     executeEnemyAction(enemy) {
         // 上轮防御保留至玩家行动结束。
         enemy.shield = 0;
         const intent = enemy.intent;
-        if (!intent) return;
+        if (!intent || !enemy.hp || !this.state.player.hp) return;
+        if (intent.type === 'attack') this.tick(enemy,'bleed');
+        if (!enemy.hp) return;
 
-        // Boss 狂暴机制：血量低于50%时攻击+3（只触发一次）
+        // Boss 狂暴机制：血量不高于50%时攻击+3（只触发一次）
         let damageBonus = 0;
-        if (enemy.isBoss && !enemy.enraged && enemy.hp <= enemy.maxHp * 0.5) {
+        if (enemy.isBoss && !enemy.enraged && enemy.hp <= enemy.maxHp * enemy.enrageThreshold) {
             enemy.enraged = true;
             damageBonus = enemy.enrageDamageBonus || 3;
             this.addLog('enemy', `${enemy.name} 进入狂暴状态！攻击力+${damageBonus}`);
@@ -268,12 +250,15 @@ const Game = {
             case 'attack': {
                 Art.cue(enemy,'attack');
                 const times = intent.times || 1;
-                let totalDamage = 0;
-                for (let i = 0; i < times; i++) {
-                    const dmg = this.dealDamageToPlayer(intent.damage + damageBonus);
-                    totalDamage += dmg.dealt;
+                const player = this.state.player;
+                for (let i = 0; i < times && enemy.hp && player.hp; i++) {
+                    this.hit(player,this.attackPower(enemy,player,intent.damage + damageBonus),enemy.name+'攻击');
+                    if (player.hp && player.status.counter) {
+                        const value = player.status.counter;
+                        this.setStatus(player,'counter',0);
+                        this.hit(enemy,value,'反击');
+                    }
                 }
-                this.addLog('enemy', `${enemy.name} 使用「${intent.description}」造成 ${totalDamage} 点伤害`);
                 break;
             }
             case 'defend': {
@@ -333,6 +318,10 @@ const Game = {
         const card = this.state.hand[handIndex];
         if (!card) return;
 
+        if (card.canPlay && !card.canPlay(this.state.player)) {
+            this.addLog('system','生命不足，无法使用'+card.name);
+            return;
+        }
         // 检查能量
         if (this.state.player.energy < card.cost) {
             this.addLog('system', `能量不足！需要 ${card.cost} 点能量`);
@@ -343,13 +332,11 @@ const Game = {
         // 扣除能量
         this.state.player.energy -= card.cost;
 
-        // 执行卡牌效果
-        this.addLog('player', `打出「${card.name}」`);
-        card.play(this);
-
-        // 将卡牌移到弃牌堆
         this.state.hand.splice(handIndex, 1);
-        this.state.discardPile.push(card);
+        if (card.exhaust) this.state.exhaustPile.push(card);
+        this.addLog('player', '打出「'+card.name+'」'+(card.exhaust?' · 消耗':''));
+        card.play(this);
+        if (!card.exhaust) this.state.discardPile.push(card);
 
         this.checkBattleEnd();
         this.renderBattle();
@@ -359,84 +346,78 @@ const Game = {
     // 伤害与护盾系统
     // ============================================================
 
-    /**
-     * 对怪物造成伤害
-     * 先扣怪物护盾，再扣HP
-     */
-    dealDamageToEnemy(damage) {
-        const enemy = this.state.enemies[this.state.selectedEnemyIndex];
-        if (!enemy || enemy.hp <= 0) return { dealt: 0, actual: 0 };
+    statusInfo: {
+        poison: ['中毒','敌方阶段开始时无视护盾扣血，随后减一层'],
+        bleed: ['流血','每次攻击行动前无视护盾扣血，随后减一层'],
+        vulnerable: ['易伤','受到直接攻击伤害增加50%，自身回合结束减一层'],
+        strength: ['力量','本场战斗每段直接攻击增加等量伤害'],
+        counter: ['反击','首次受击后反击所示伤害，下回合开始失效']
+    },
 
-        let remainingDamage = damage;
-        let shieldBlocked = 0;
-
-        // 先扣护盾
-        if (enemy.shield > 0) {
-            shieldBlocked = Math.min(enemy.shield, remainingDamage);
-            enemy.shield -= shieldBlocked;
-            remainingDamage -= shieldBlocked;
+    resetCombatStatus() {
+        this.state.exhaustPile = [];
+        for (const unit of [this.state.player,...this.state.enemies]) {
+            unit.status = Object.fromEntries(Object.keys(this.statusInfo).map(k=>[k,0]));
         }
+    },
 
-        // 再扣HP
-        const hpDamage = Math.min(enemy.hp, remainingDamage);
-        enemy.hp -= hpDamage;
+    statusHTML(unit) {
+        return Object.entries(unit.status).map(([id,n]) => {
+            const [label,tip] = this.statusInfo[id];
+            return n ? '<span class="condition" title="'+label+' '+n+' · '+tip+'">'+Art.img('ui/'+id,label)+n+'</span>' : '';
+        }).join('');
+    },
+
+    setStatus(unit,id,n) {
+        const old = unit.status[id];
+        if (!old && !n) return;
+        unit.status[id] = n;
+        this.addLog('system',(unit.name || '玩家')+' '+this.statusInfo[id][0]+' '+old+' → '+n);
+    },
+
+    stack(unit,id,n) {
+        if (unit.hp) this.setStatus(unit,id,unit.status[id]+n);
+    },
+
+    decay(unit,id) {
+        if (unit.status[id]) this.setStatus(unit,id,unit.status[id]-1);
+    },
+
+    tick(unit,id) {
+        if (!unit.status[id]) return;
+        this.hit(unit,unit.status[id],this.statusInfo[id][0],true);
+        this.decay(unit,id);
+    },
+
+    attackPower(actor,target,base) {
+        return Math.floor((base + actor.status.strength) * (target.status.vulnerable ? 1.5 : 1));
+    },
+
+    hit(unit,amount,source,bypass=false) {
+        const blocked = bypass ? 0 : Math.min(unit.shield,amount);
+        unit.shield -= blocked;
+        const actual = Math.min(unit.hp,amount-blocked);
+        unit.hp -= actual;
+        Art.impact(unit,actual,blocked);
+        const name = unit.name || '玩家';
+        this.addLog('damage',source+' · '+name+' 生命 -'+actual+(blocked?'，护盾抵挡 '+blocked:''));
+        if (!unit.hp && unit !== this.state.player) {
+            this.addLog('system',name+' 被击败了！');
+            if (unit === this.target()) this.autoSelectEnemy();
+        }
+        return {actual,dealt:actual+blocked};
+    },
+
+    target() {
+        return this.state.enemies[this.state.selectedEnemyIndex];
+    },
+
+    dealDamageToEnemy(base,enemy=this.target()) {
+        if (!enemy?.hp) return {actual:0,dealt:0};
         Art.cue(this.state.player,'attack');
-        Art.impact(enemy,hpDamage,shieldBlocked);
-
-        const actualDamage = shieldBlocked + hpDamage;
-        
-        if (shieldBlocked > 0) {
-            this.addLog('shield', `${enemy.name} 的护盾抵挡了 ${shieldBlocked} 点伤害`);
-        }
-        this.addLog('damage', `对 ${enemy.name} 造成 ${hpDamage} 点伤害`);
-
-        // 怪物死亡
-        if (enemy.hp <= 0) {
-            this.addLog('system', `${enemy.name} 被击败了！`);
-            this.autoSelectEnemy();
-        }
-
-        // 动画效果
-
-
-        return { dealt: actualDamage, actual: hpDamage };
+        return this.hit(enemy,this.attackPower(this.state.player,enemy,base),'攻击');
     },
 
-    /**
-     * 对玩家造成伤害
-     */
-    dealDamageToPlayer(damage) {
-        const player = this.state.player;
-        let remainingDamage = damage;
-        let shieldBlocked = 0;
-
-        // 先扣玩家护盾
-        if (player.shield > 0) {
-            shieldBlocked = Math.min(player.shield, remainingDamage);
-            player.shield -= shieldBlocked;
-            remainingDamage -= shieldBlocked;
-        }
-
-        // 再扣HP
-        const hpDamage = Math.min(player.hp, remainingDamage);
-        player.hp -= hpDamage;
-        Art.impact(player,hpDamage,shieldBlocked);
-
-        const actualDamage = shieldBlocked + hpDamage;
-
-        if (shieldBlocked > 0) {
-            this.addLog('shield', `护盾抵挡了 ${shieldBlocked} 点伤害`);
-        }
-        if (hpDamage > 0) {
-            this.addLog('damage', `玩家受到 ${hpDamage} 点伤害`);
-        }
-
-        return { dealt: actualDamage, actual: hpDamage };
-    },
-
-    /**
-     * 玩家获得护盾
-     */
     gainShield(amount) {
         this.state.player.shield += amount;
         Art.cue(this.state.player,'guard',amount);
@@ -455,7 +436,7 @@ const Game = {
             Art.cue(player,'heal',actual);
             this.addLog('player', `恢复 ${actual} 点生命`);
         } else {
-            this.addLog('system', '生命值已满');
+            this.addLog('system', before === player.maxHp ? '生命值已满' : '恢复 0 点生命');
         }
     },
 
@@ -463,44 +444,9 @@ const Game = {
      * 对所有存活怪物造成伤害（横扫等群攻卡牌使用）
      */
     dealDamageToAllEnemies(damage) {
-        const alive = this.state.enemies.filter(e => e.hp > 0);
-        if (alive.length === 0) return;
-
-        const totalDealt = alive.reduce((acc, enemy) => {
-            let remainingDamage = damage;
-            let shieldBlocked = 0;
-
-            // 先扣护盾
-            if (enemy.shield > 0) {
-                shieldBlocked = Math.min(enemy.shield, remainingDamage);
-                enemy.shield -= shieldBlocked;
-                remainingDamage -= shieldBlocked;
-            }
-
-            // 再扣 HP
-            const hpDamage = Math.min(enemy.hp, remainingDamage);
-            enemy.hp -= hpDamage;
-            Art.cue(this.state.player,'attack');
-            Art.impact(enemy,hpDamage,shieldBlocked);
-
-            if (enemy.hp <= 0) {
-                this.addLog('system', `${enemy.name} 被击败了！`);
-            }
-
-            return acc + hpDamage;
-        }, 0);
-
-        this.addLog('damage', `横扫全体，共造成 ${totalDealt} 点伤害`);
-
-        // 重新选择存活目标
-        this.autoSelectEnemy();
-
-
+        for (const enemy of this.state.enemies) this.dealDamageToEnemy(damage,enemy);
     },
 
-    /**
-     * 自动选择存活的怪物作为目标
-     */
     autoSelectEnemy() {
         const aliveIndex = this.state.enemies.findIndex(e => e.hp > 0);
         this.state.selectedEnemyIndex = aliveIndex >= 0 ? aliveIndex : 0;
@@ -771,6 +717,7 @@ const Game = {
         }
 
         document.getElementById('hp-text').textContent = `${player.hp}/${player.maxHp}`;
+        document.getElementById('player-status').innerHTML = this.statusHTML(player);
         document.getElementById('shield-text').textContent = `护盾: ${player.shield}`;
     },
 
@@ -784,9 +731,12 @@ const Game = {
         container.innerHTML = this.state.enemies.map((enemy, idx) => {
             const selected = idx === this.state.selectedEnemyIndex && enemy.hp > 0;
             const intent = enemy.intent;
-            const rage = enemy.isBoss && (enemy.enraged || enemy.hp <= enemy.maxHp * enemy.enrageThreshold);
-            const dmg = intent.damage + (rage ? enemy.enrageDamageBonus : 0);
-            const action = intent.type === 'attack' ? '攻击 ' + dmg + (intent.times ? ' × '+intent.times : '') : '防御 +'+intent.shield;
+            const projected = this.state.isPlayerTurn
+                ? enemy.hp - enemy.status.poison - (intent.type === 'attack' ? enemy.status.bleed : 0)
+                : enemy.hp;
+            const rage = enemy.isBoss && (enemy.enraged || projected <= enemy.maxHp * enemy.enrageThreshold);
+            const dmg = this.attackPower(enemy,this.state.player,(intent.damage || 0) + (rage ? enemy.enrageDamageBonus : 0));
+            const action = projected <= 0 ? '状态致死' : intent.type === 'attack' ? '攻击 ' + dmg + (intent.times ? ' × '+intent.times : '') : '防御 +'+intent.shield;
             const classes = [selected?'target':'', enemy.isBoss?'boss':'', rage?'rage':'', !enemy.hp?'dead':''].join(' ');
             return `<button type="button" id="unit-${idx}" class="fighter ${classes}" onclick="Game.selectEnemy(${idx})"
                 aria-pressed="${selected}" ${enemy.hp ? '' : 'disabled'}>
@@ -794,7 +744,7 @@ const Game = {
                 <div class="figure">${Art.img('enemies/'+enemy.id,enemy.name)}</div>
                 <div class="vitals"><b>${enemy.name}</b>
                     <div class="health"><div style="width:${enemy.hp/enemy.maxHp*100}%"></div></div>
-                    ${enemy.hp}/${enemy.maxHp} · 盾 ${enemy.shield}
+                    ${enemy.hp}/${enemy.maxHp} · 盾 ${enemy.shield}<div>${this.statusHTML(enemy)}</div>
                 </div></button>`;
         }).join('');
     },
@@ -820,7 +770,7 @@ const Game = {
         this.lastHandTurn = this.state.turn;
         this.lastHandBattle = this.battleId;
         container.innerHTML = this.state.hand.map((card, idx) => {
-            const ready = !this.state.battleEnded && this.state.isPlayerTurn && this.state.player.energy >= card.cost;
+            const ready = !this.state.battleEnded && this.state.isPlayerTurn && this.state.player.energy >= card.cost && (!card.canPlay || card.canPlay(this.state.player));
             return Art.card(card, fresh ? 'drawn' : '', ready ?
                 `onclick="Game.playFromHand(${idx})"` : 'disabled title="当前不可用"');
         }).join('');
@@ -839,6 +789,7 @@ const Game = {
     renderPiles() {
         const drawCount = document.getElementById('draw-count');
         const discardCount = document.getElementById('discard-count');
+        document.getElementById('exhaust-count').textContent = this.state.exhaustPile.length;
         if (drawCount) drawCount.textContent = this.state.drawPile.length;
         if (discardCount) discardCount.textContent = this.state.discardPile.length;
     },

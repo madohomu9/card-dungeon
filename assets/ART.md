@@ -1,4 +1,4 @@
-# 《代码地下城》V0.5.4 美术素材说明
+# 《代码地下城》V0.6.4 美术素材说明
 
 本项目使用 16-bit 暗黑奇幻风格。所有 PNG 均随项目分发，本地运行不需要联网、账户、生成模型或 API 密钥。
 
@@ -10,16 +10,17 @@
 
 ## 随项目提交的素材清单
 
-本版共 83 张 PNG，合计 6,777,091 字节（约 6.46 MiB）。其中 26 张由五张生成图集切分、缩放或直接缩放得到，57 张由本地像素绘制脚本生成。图集提示词列于文末。游戏通过相对路径加载成品，无需生成时的原图集和脚本。
+本版共 105 张 PNG，合计 8,023,659 字节。其中 42 张来自六份生成图像，63 张由本地像素绘制脚本生成。图集提示词列于文末。游戏通过相对路径加载成品，无需生成时的原图集和脚本。
 
 | 制作记录 | 对应成品 | 数量 |
 |---|---|---:|
 | actors | characters 和 enemies 下全部角色 | 9 |
 | world | backgrounds/floor1.png 至 floor4.png | 4 |
-| cards | cards 下全部卡面 | 9 |
+| cards | V0.5 原有卡面 | 9 |
+| cards-v06 | cards 新增卡面，按下方图集顺序 | 16 |
 | menu | backgrounds/gate.png | 1 |
 | events | backgrounds 下 merchant、alchemist、altar | 3 |
-| 本地绘制 | tiles、items、ui、effects 下全部文件 | 57 |
+| 本地绘制 | tiles、items、ui、effects 下全部文件 | 63 |
 
 **授权记录范围**　项目 README 中的 MIT 声明用于本项目代码与自制像素图。生成插画另按生成服务的适用条款使用，未附第三方商业素材的许可证或转授权。课设报告建议标明 AI 辅助生成、图集切片、本地程序绘制及人工验收各自的工作范围。
 
@@ -30,10 +31,10 @@
 | backgrounds | gate 主菜单与结算背景、floor1–4 战斗场景、merchant / alchemist / altar 插画 |
 | characters | knight、merchant 透明角色 |
 | enemies | 以 enemies.js 的七个真实敌人 ID 命名 |
-| cards | 以 cards.js 的九个真实卡牌 ID 命名 |
+| cards | 以 cards.js 的25 个真实卡牌 ID 命名 |
 | tiles | 四层地板与石墙，各四种变体，另有暗红地毯 |
 | items | 钥匙、门、机关、宝箱、营火、火把、水晶与事件等像素图标 |
-| ui、effects | 金币、皇冠、边框角饰、结算闪光 |
+| ui、effects | 金币、皇冠、边框角饰、结算闪光及 6 个状态和消耗图标 |
 
 ## 生成提示词记录
 
@@ -62,3 +63,18 @@ Widescreen 16:9 single epic game title background illustration, no text or UI. D
 ### events
 
 A horizontal 3:1 game illustration atlas with EXACTLY THREE square paintings side by side edge to edge, equal widths, no gutters frames UI words or letters. LEFT square: portrait mysterious kindly bearded traveling merchant in teal hood, bulging backpack, lantern, behind wooden stall with coins and wares in warmly lit ruined castle bazaar. CENTER square: hooded wandering alchemist in burgundy surrounded by smoking green flasks, test tubes, open books and candles in a dark workshop. RIGHT square: ancient tiered stone altar surrounded by violet crystals and candles under a floating purple rune inside underground indigo cavern.
+
+### cards-v06
+
+OpenAI 内置图像生成工具一次生成 1254×1254 的 4×4 图集（生成记录 exec-b60da2c9-e352-4407-a954-a62917ae160f）。按格向内裁去约 5 像素，用 System.Drawing 缩至 164×164。沿用上方生成插画的使用范围。每行由左到右对应以下 ID。
+
+- sunder、execute、whirlwind、fury
+- shield_bash、fortress、riposte、rally
+- venom、mist、rend、harvest
+- roar、focus、surge、drain
+
+ui 下的 poison、bleed、vulnerable、strength、counter、exhaust 为本地程序绘制的 32×32 透明像素图，沿用自制素材声明。
+
+```text
+A perfect square 4 by 4 atlas of EXACTLY 16 full bleed square pixel art game card illustrations. 4 equal columns and 4 equal rows. No margins, numbers, words, frames or UI. Each separate square features one centered close-up icon with 15% padding against dark plum textured background. Original 16-bit medieval dark fantasy RPG art, bold readable silhouettes, hard stepped pixel clusters, crisp pixels with dithering, high contrast jewel tones and warm highlights. Left to right row ONE red attack theme: sword breaking a steel breastplate, executioner's heavy axe, spinning silver blades in a whirl of crimson wind, flaming red gauntlet smashing stone. Row TWO silver and blue defense: small round iron shield with impact sparks, huge steel fortress wall with battlements, shield with crossed counterstrike swords, blue rally banner with golden healing cross. Row THREE: green poison dripping dagger, swirling green poison mist with spectral skull, three crimson claw slashes, blood red crescent scythe. Row FOUR gold and violet: golden war horn sounding a roar, violet glowing eye over an open spellbook, gold lightning erupting from purple crystal, glowing red life orb with purple tendrils. Composition perfectly regular, no borders.
+```

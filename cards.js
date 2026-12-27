@@ -4,6 +4,12 @@
  * 每张卡牌包含：id、名称、费用、类型、效果描述、效果函数
  */
 
+function strikeAndStack(game,base,id,layers) {
+    const target = game.target();
+    game.dealDamageToEnemy(base,target);
+    game.stack(target,id,layers);
+}
+
 const CARDS = {
     // ========== 攻击卡牌 ==========
     strike: {
@@ -124,6 +130,87 @@ const CARDS = {
         }
     },
 
+    sunder: {
+        id: 'sunder', name: '破甲斩', cost: 1, type: 'attack', tone: 'blade',
+        description: '7伤害，施加2层易伤',
+        play: g => strikeAndStack(g,7,'vulnerable',2)
+    },
+    execute: {
+        id: 'execute', name: '处决', cost: 2, type: 'attack', tone: 'blade',
+        description: '14伤害，目标生命低于30%时翻倍',
+        play: g => g.dealDamageToEnemy(g.target().hp*10 < g.target().maxHp*3 ? 28 : 14)
+    },
+    whirlwind: {
+        id: 'whirlwind', name: '旋风斩', cost: 2, type: 'attack', tone: 'blade',
+        description: '全体10伤害',
+        play: g => g.dealDamageToAllEnemies(10)
+    },
+    fury: {
+        id: 'fury', name: '狂怒打击', cost: 1, type: 'attack', tone: 'blade',
+        description: '10伤害，自损2血，生命≤2禁用', canPlay: p => p.hp > 2,
+        play: g => { g.hit(g.state.player,2,'狂怒',true); g.dealDamageToEnemy(10); }
+    },
+    shield_bash: {
+        id: 'shield_bash', name: '盾击', cost: 1, type: 'attack', tone: 'armor',
+        description: '按盾攻击，基础至多20，不扣盾',
+        play: g => g.dealDamageToEnemy(Math.min(20,g.state.player.shield))
+    },
+    fortress: {
+        id: 'fortress', name: '铁壁', cost: 2, type: 'skill', tone: 'armor',
+        description: '获得18点护盾',
+        play: g => g.gainShield(18)
+    },
+    riposte: {
+        id: 'riposte', name: '反击姿态', cost: 1, type: 'skill', tone: 'armor',
+        description: '获得5盾，本轮首次受击反击6伤害',
+        play: g => { g.gainShield(5); g.setStatus(g.state.player,'counter',6); }
+    },
+    rally: {
+        id: 'rally', name: '重整旗鼓', cost: 1, type: 'skill', tone: 'armor',
+        description: '获得4盾，恢复3生命',
+        play: g => { g.gainShield(4); g.healPlayer(3); }
+    },
+    venom: {
+        id: 'venom', name: '毒刃', cost: 1, type: 'attack', tone: 'medicine',
+        description: '4伤害，施加3层中毒',
+        play: g => strikeAndStack(g,4,'poison',3)
+    },
+    mist: {
+        id: 'mist', name: '剧毒迷雾', cost: 2, type: 'skill', tone: 'medicine',
+        description: '全体施加4层中毒',
+        play: g => g.state.enemies.forEach(e=>g.stack(e,'poison',4))
+    },
+    rend: {
+        id: 'rend', name: '撕裂', cost: 1, type: 'attack', tone: 'blade',
+        description: '6伤害，施加3层流血',
+        play: g => strikeAndStack(g,6,'bleed',3)
+    },
+    harvest: {
+        id: 'harvest', name: '血之收割', cost: 2, type: 'attack', tone: 'blade',
+        description: '8伤害，每层流血额外+2伤害',
+        play: g => g.dealDamageToEnemy(8+2*g.target().status.bleed)
+    },
+    roar: {
+        id: 'roar', name: '战斗怒吼', cost: 1, type: 'skill', tone: 'arcane',
+        description: '本场力量+2，消耗', exhaust: true,
+        play: g => g.stack(g.state.player,'strength',2)
+    },
+    focus: {
+        id: 'focus', name: '集中精神', cost: 0, type: 'skill', tone: 'arcane',
+        description: '抽2张牌，消耗', exhaust: true,
+        play: g => g.drawCards(2)
+    },
+    surge: {
+        id: 'surge', name: '潜能爆发', cost: 0, type: 'skill', tone: 'arcane',
+        description: '本回合能量+2，消耗', exhaust: true,
+        play: g => { g.state.player.energy += 2; g.addLog('player','能量 +2'); }
+    },
+    drain: {
+        id: 'drain', name: '生命汲取', cost: 2, type: 'attack', tone: 'arcane',
+        description: '10伤害，回复实际扣血的一半，向下取整',
+        play: g => g.healPlayer(Math.floor(g.dealDamageToEnemy(10).actual/2))
+    },
+
     // ========== 奖励卡池（战斗胜利后三选一出的卡） ==========
     // 不包含起始卡组中的 strike / defend，让奖励更有价值
     reward_pool: [
@@ -133,7 +220,17 @@ const CARDS = {
         'iron_wall', 'iron_wall',        // 坚守（权重 2）
         'counter_attack',
         'heal',
-        'sweep'
+        'sweep',
+        'sunder','fury','shield_bash','riposte','rally','venom','rend','focus',
+        'sunder','shield_bash','riposte','venom','rend','harvest','mist','focus',
+        'execute','whirlwind','fortress','harvest','roar','surge','drain'
+    ],
+
+    premium_pool: [
+        'combo','heavy_attack','iron_wall','counter_attack','heal','sweep',
+        'sunder','execute','whirlwind','fury','shield_bash','fortress','riposte','rally',
+        'venom','mist','rend','harvest','roar','focus','surge','drain',
+        'execute','fortress','mist','harvest','roar','surge','drain'
     ],
 
     // ========== 基础卡组（玩家初始牌组） ==========
@@ -170,8 +267,8 @@ function buildStarterDeck() {
  * 从奖励池中随机抽取 3 张不重复的卡牌
  */
 function generateRewardCards(count = 3, premium = false) {
-    // 精英和祭坛只提供非初始牌，保留原权重。
-    const pool = CARDS.reward_pool.filter(id => !premium || !CARDS.starter_deck.includes(id));
+    // 权重由重复次数决定，抽取时只修改副本。
+    const pool = [...(premium ? CARDS.premium_pool : CARDS.reward_pool)];
     const selected = [];
 
     while (selected.length < count && pool.length > 0) {

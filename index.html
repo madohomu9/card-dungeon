@@ -22,7 +22,7 @@
                 <button id="debug-floor-btn" class="btn btn-secondary" style="display:none;" onclick="GameMap.debugJumpToFloor()">调试：跳到指定楼层</button>
             </div>
             <div class="menu-footer">
-                <p>V0.5.4</p>
+                <p>V0.6.4</p>
             </div>
         </div>
     </div>
@@ -54,13 +54,15 @@
 
                 <section class="help-section">
                     <h3>卡牌介绍</h3>
+                    <p>中毒在敌方阶段开始时扣血，流血在攻击行动前扣血，均无视护盾并减一层。力量增加每段攻击，易伤使直接攻击伤害提高50%。反击只在本轮首次受击后生效。悬停状态图标查看详情。</p>
+                    <p>消耗牌使用后本场不再抽到，下一场恢复。手牌较多时可以横向滚动。</p>
                     <div class="card-preview" id="sample-deck"></div>
                 </section>
 
                 <section class="help-section">
                     <h3>小贴士</h3>
                     <ul>
-                        <li>护盾可以抵挡伤害，每回合结束时会消失</li>
+                        <li>护盾抵挡攻击，剩余护盾在下次玩家回合开始时清空</li>
                         <li>注意观察敌人的下一次行动意图！</li>
                         <li>合理分配攻击和防御的时机</li>
                         <li>抽牌堆用完时会自动洗入弃牌堆</li>
@@ -87,7 +89,7 @@
                 <div class="vitals">
                     <b>冒险者</b>
                     <div class="health"><div id="hp-bar"></div></div>
-                    <span id="hp-text"></span> · <span id="shield-text"></span>
+                    <span id="hp-text"></span> · <span id="shield-text"></span><div id="player-status"></div>
                 </div>
             </div>
             <div id="enemies-container"></div>
@@ -124,6 +126,7 @@
                     <div class="pile-icon"></div>
                     <div class="pile-count" id="discard-count">0</div>
                     <div class="pile-label">弃牌堆</div>
+                    <span class="condition" title="本场战斗不再抽到，永久卡组保留"><img class="pixel" src="assets/ui/exhaust.png" alt="">消耗 <b id="exhaust-count">0</b></span>
                 </div>
                 <button id="end-turn-btn" class="btn btn-end-turn" onclick="Game.endPlayerTurn()">
                     结束回合

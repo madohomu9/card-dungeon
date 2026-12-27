@@ -196,6 +196,9 @@ body {
 .intent.attack,.hurt {color:#ff9984}
 .rage .intent {background:#842139;color:#fff2c9}
 .vitals {padding:5px 9px;width:min(100%,196px);font-variant-numeric:tabular-nums}
+.condition {display:inline-flex;align-items:center;gap:2px;padding:0 3px;color:#fff1ca;cursor:help}
+.condition .pixel {width:18px;height:18px;image-rendering:pixelated}
+.discard-pile {gap:3px}
 .health {height:9px;margin:4px 0;background:#452732;outline:1px solid #120e1b}
 .health div {height:100%;background:#d14b3d;border-top:2px solid #ffb39b99}
 .target .vitals,.fighter:hover .vitals {border-color:#ffdb85;box-shadow:0 0 0 2px #915528}

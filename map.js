@@ -488,6 +488,8 @@ const GameMap = {
      * 防止刷金币/卡牌/生命：恢复到进入本层时的状态
      */
     retryFloor() {
+        Game.battleId = null;
+        Game.resetCombatStatus();
         const snap = this.state.floorSnapshot;
         if (!snap) {
             // 没有快照就直接重新加载当前层

@@ -49,8 +49,8 @@ const Art = {
     },
 
     card(card, className = '', attrs = '') {
-        const tone = card.id === 'heal' ? 'medicine' : card.type === 'attack' ? 'blade' :
-            card.id === 'counter_attack' ? 'arcane' : 'armor';
+        const tone = card.tone || (card.id === 'heal' ? 'medicine' : card.type === 'attack' ? 'blade' :
+            card.id === 'counter_attack' ? 'arcane' : 'armor');
         return `<button type="button" class="face ${tone} ${className}" ${attrs}>
             <span class="face-name"><b>${card.cost}</b>${card.name}</span>
             ${this.img('cards/'+card.id,card.name,'print')}
