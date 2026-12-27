@@ -1,0 +1,108 @@
+/**
+ * enemies.js - 怪物配置数据
+ * 所有怪物的静态定义，与核心逻辑分离便于扩展
+ * 每只怪物包含：id、名称、最大HP、图标、行动模式
+ */
+
+const ENEMIES = {
+    // ========== 史莱姆（入门怪） ==========
+    slime: {
+        id: 'slime',
+        name: '绿色史莱姆',
+        maxHp: 20,
+        icon: '🟢',
+        color: '#4ade80',
+        // 行动模式列表，游戏会循环执行
+        // type: 'attack' 攻击 / 'defend' 防御 / 'buff' 增益
+        actions: [
+            { type: 'attack', damage: 5, description: '粘液喷射' },
+            { type: 'defend', shield: 4, description: '凝胶护盾' },
+            { type: 'attack', damage: 7, description: '撞击' }
+        ]
+    },
+
+    // ========== 骷髅战士 ==========
+    skeleton: {
+        id: 'skeleton',
+        name: '骷髅战士',
+        maxHp: 35,
+        icon: '💀',
+        color: '#e5e5e5',
+        actions: [
+            { type: 'attack', damage: 8, description: '骨刃斩击' },
+            { type: 'attack', damage: 6, description: '骨刺' },
+            { type: 'defend', shield: 6, description: '骨盾' },
+            { type: 'attack', damage: 10, description: '狂怒一击' }
+        ]
+    },
+
+    // ========== 蝙蝠群 ==========
+    bats: {
+        id: 'bats',
+        name: '蝙蝠群',
+        maxHp: 25,
+        icon: '🦇',
+        color: '#a855f7',
+        actions: [
+            { type: 'attack', damage: 4, times: 2, description: '连续撕咬' }, // 多次攻击
+            { type: 'attack', damage: 9, description: '俯冲' },
+            { type: 'defend', shield: 3, description: '振翅防御' }
+        ]
+    },
+
+    // ========== 哥布林 ==========
+    goblin: {
+        id: 'goblin',
+        name: '哥布林斥候',
+        maxHp: 45,
+        icon: '👺',
+        color: '#f97316',
+        actions: [
+            { type: 'attack', damage: 7, description: '匕首刺击' },
+            { type: 'attack', damage: 12, description: '重锤' },
+            { type: 'defend', shield: 8, description: '铁皮盾' }
+        ]
+    },
+
+    // ========== 怪物波次配置（方便后续地图扩展） ==========
+    waves: [
+        ['slime'],                    // 第1层
+        ['slime', 'slime'],           // 第2层
+        ['skeleton'],                 // 第3层
+        ['bats'],                     // 第4层
+        ['skeleton', 'bats'],         // 第5层
+        ['goblin'],                   // 第6层 Boss
+        ['goblin', 'skeleton'],       // 第7层
+        ['slime', 'slime', 'slime']   // 第8层
+    ]
+};
+
+/**
+ * 根据怪物ID创建怪物实例
+ */
+function createEnemyInstance(enemyId) {
+    const def = ENEMIES[enemyId];
+    if (!def) {
+        console.error('未找到怪物:', enemyId);
+        return null;
+    }
+    return {
+        ...def,
+        hp: def.maxHp,
+        shield: 0,
+        actionIndex: 0,
+        intent: def.actions[0] // 下一次行动意图
+    };
+}
+
+/**
+ * 获取指定层的怪物波次
+ */
+function getWaveEnemies(floorIndex) {
+    const waveDef = ENEMIES.waves[floorIndex] || ENEMIES.waves[0];
+    return waveDef.map(id => createEnemyInstance(id)).filter(e => e !== null);
+}
+
+window.ENEMIES = ENEMIES;
+window.createEnemyInstance = createEnemyInstance;
+window.getWaveEnemies = getWaveEnemies;
