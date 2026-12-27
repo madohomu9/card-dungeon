@@ -867,6 +867,9 @@ body {
     align-items: center;
 }
 
+#deck-modal { z-index: 1010; }
+#event-options { display: flex; flex-direction: column; gap: 8px; }
+
 .deck-modal.active {
     display: flex;
 }
@@ -971,7 +974,7 @@ body {
 /* ========== 地图探索界面 ========== */
 #map-screen {
     padding: 8px;
-    display: flex;
+    display: none;
     flex-direction: column;
     gap: 8px;
     overflow: hidden;
@@ -1020,22 +1023,78 @@ body {
     font-weight: bold;
 }
 
-/* 地图容器 - 占据剩余空间，极小窗口可滚动 */
+/* V0.4 三栏布局 */
+.map-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    background-color: var(--bg-dark);
+    overflow: hidden;
+}
+
+.map-sidebar {
+    flex: 0 0 180px;
+    min-width: 140px;
+    max-width: 220px;
+    background-color: var(--bg-panel);
+    border: 2px solid var(--border-dark);
+    padding: 8px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sidebar-section {
+    border-bottom: 1px solid var(--border-dark);
+    padding-bottom: 6px;
+}
+
+.sidebar-title {
+    font-size: 12px;
+    font-weight: bold;
+    color: var(--accent-yellow);
+    margin-bottom: 4px;
+}
+
+.sidebar-text {
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+/* 小窗口折叠侧栏 */
+@media (max-width: 900px) {
+    .map-sidebar { display: none; }
+}
+
+/* 地图容器 - 占据剩余空间 */
 .map-container {
-    flex: 1 1 auto;           /* 占据所有剩余空间 */
-    min-height: 0;            /* ⚠️ 关键：允许 flex 子项缩小到 0 */
+    flex: 1 1 auto;
+    min-height: 0;
     min-width: 0;
     display: flex;
-    justify-content: center;
-    align-items: center;
+    justify-content: flex-start;
+    align-items: flex-start;
     padding: 4px;
     background-color: var(--bg-darker);
     border: 2px solid var(--border-dark);
-    overflow: auto;           /* 极小窗口兜底：允许滚动查看完整地图 */
+    overflow: auto;
 }
+
+/* 怪物格子特殊边框 */
+.tile-elite { border: 2px solid #9333ea !important; }
+.tile-boss { border: 2px solid #dc2626 !important; background-color: #451a1a !important; }
+.door-blue { background-color: #1e3a5f !important; }
+.door-red { background-color: #5f1e1e !important; }
 
 /* 地图 grid - 尺寸由 JS 动态计算后写入内联样式 */
 .map-grid {
+    /* 超出容器时从左上角开始滚动，空间足够时居中 */
+    flex: none;
+    margin: auto;
     display: grid;
     gap: 2px;
     /* 不再使用 aspect-ratio / vmin / vw，尺寸全部由 JS 计算 */

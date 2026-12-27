@@ -49,6 +49,7 @@ const Game = {
     },
 
     backToMenu() {
+        this.battleId = null;
         this.showScreen('menu-screen');
     },
 
@@ -86,12 +87,16 @@ const Game = {
         this.startBattle();
     },
 
-    /**
-     * 开始一场战斗
-     * @param {boolean} [keepPlayerHp=false] 是否保留上一场战斗的玩家生命值
-     * @param {string[]} [enemyIds=null] 可选：指定怪物 ID 数组。不传则按 floor 取波次
-     */
+    // 防止旧战斗的延时回调进入新一局。
+    battleDelay(action, ms) {
+        const id = this.battleId;
+        setTimeout(() => {
+            if (id && this.battleId === id) action();
+        }, ms);
+    },
+
     startBattle(keepPlayerHp, enemyIds) {
+        this.battleId = Symbol();
         // 初始化玩家（下一层时保留剩余生命）
         const prevHp = (keepPlayerHp && this.state.player) ? this.state.player.hp : null;
         this.state.player = {
@@ -182,7 +187,7 @@ const Game = {
         this.addLog('system', '── 怪物行动阶段 ──');
 
         // 延迟执行怪物回合，让玩家看到UI变化
-        setTimeout(() => this.enemyTurn(), 600);
+        this.battleDelay(() => this.enemyTurn(), 600);
     },
 
     /**
@@ -206,14 +211,14 @@ const Game = {
         // 依次让每个活着的怪物行动
         let actionDelay = 0;
         aliveEnemies.forEach((enemy) => {
-            setTimeout(() => {
+            this.battleDelay(() => {
                 // ⚠️ 每次执行前都检查战斗是否已结束
                 if (this.state.battleEnded || enemy.hp <= 0) return;
                 this.executeEnemyAction(enemy);
 
                 // 所有怪物行动完后，检查胜负并开始新回合
                 if (this.isLastEnemy(enemy)) {
-                    setTimeout(() => {
+                    this.battleDelay(() => {
                         if (this.state.battleEnded) return;  // ⚠️ 二次守卫
                         if (this.checkBattleEnd()) return;
                         // 更新怪物意图（循环下一个行动）
@@ -239,6 +244,8 @@ const Game = {
      * 执行单个怪物的行动
      */
     executeEnemyAction(enemy) {
+        // 上轮防御保留至玩家行动结束。
+        enemy.shield = 0;
         const intent = enemy.intent;
         if (!intent) return;
 
@@ -281,8 +288,7 @@ const Game = {
             if (enemy.hp <= 0) return;
             enemy.actionIndex = (enemy.actionIndex + 1) % enemy.actions.length;
             enemy.intent = enemy.actions[enemy.actionIndex];
-            // 怪物护盾在回合结束时清除
-            enemy.shield = 0;
+
         });
     },
 
@@ -493,23 +499,12 @@ const Game = {
     // 胜负判断
     // ============================================================
     checkBattleEnd() {
-        const player = this.state.player;
-        const enemies = this.state.enemies;
-
-        // 玩家死亡
-        if (player.hp <= 0) {
-            setTimeout(() => this.showDefeat(), 300);
-            return true;
-        }
-
-        // 所有怪物死亡
-        const allDead = enemies.every(e => e.hp <= 0);
-        if (allDead) {
-            setTimeout(() => this.showVictory(), 300);
-            return true;
-        }
-
-        return false;
+        if (this.state.battleEnded) return true;
+        const lost = this.state.player.hp <= 0;
+        if (!lost && this.state.enemies.some(e => e.hp > 0)) return false;
+        this.state.battleEnded = true;
+        this.battleDelay(() => lost ? this.showDefeat() : this.showVictory(), 300);
+        return true;
     },
 
     showVictory() {
@@ -517,7 +512,11 @@ const Game = {
 
         // ⚠️ 地图探索模式 & 连续战斗模式：统一走"胜利 → 三选一卡牌奖励 → 下一步"
         // 生成 3 张奖励卡并显示奖励界面
-        this.state.rewardCards = generateRewardCards(3);
+        const reward = this.state.fromMap && GameMap.state.battlePending?.reward;
+        this.state.rewardCards = generateRewardCards(3, reward?.premium);
+        document.querySelector('.reward-title').textContent = reward
+            ? (reward.premium ? '精英胜利 · 非初始牌三选一' : '战斗胜利 · 卡牌三选一') + ' · +' + reward.gold + ' 金币'
+            : '🎁 战斗胜利！选择一张奖励卡牌';
         this.state.rewardLocked = false;
         this.showRewardScreen();
     },
@@ -559,6 +558,7 @@ const Game = {
     },
 
     showFinalVictory() {
+        document.getElementById('restart-floor-btn').onclick = () => this.restartBattle();
         this.showScreen('result-screen');
 
         const resultScreen = document.getElementById('result-screen');
@@ -579,6 +579,7 @@ const Game = {
      * 渲染并显示奖励三选一界面
      */
     showRewardScreen() {
+        document.getElementById('reward-skip-btn').style.pointerEvents = '';
         this.showScreen('reward-screen');
 
         const container = document.getElementById('reward-cards-container');
@@ -639,6 +640,7 @@ const Game = {
      * （奖励界面上的"继续冒险"按钮）
      */
     confirmRewardAndNext() {
+        if (this.state.screen !== 'reward') return;
         if (!this.state.rewardLocked) this.skipReward();
 
         // ⚠️ 地图探索模式：奖励选完后返回地图
@@ -689,6 +691,7 @@ const Game = {
     },
 
     closeDeck() {
+        GameMap._buying = false;
         const modal = document.getElementById('deck-modal');
         if (modal) modal.classList.remove('active');
     },

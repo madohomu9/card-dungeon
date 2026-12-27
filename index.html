@@ -33,7 +33,7 @@
                 <button id="debug-floor-btn" class="btn btn-secondary" style="display:none;background:#666;color:#ccc;" onclick="GameMap.debugJumpToFloor()">🔧 调试：跳到指定楼层</button>
             </div>
             <div class="menu-footer">
-                <p>v0.1.0 | 回合制卡牌游戏</p>
+                <p>V0.4.4 | 地下城探索与卡牌战斗</p>
             </div>
         </div>
     </div>
@@ -46,7 +46,10 @@
                 <section class="help-section">
                     <h3>🎮 游戏玩法</h3>
                     <p>《代码地下城》是一款回合制卡牌游戏。你将深入代码地下城，与各种代码怪物战斗。</p>
-                    <p>使用卡牌攻击敌人、保护自己，击败所有怪物即可通关！</p>
+                    <p>探索模式共四层。连续战斗模式共八场。</p>
+                    <p>用 WASD、方向键或点击相邻格移动。悬停怪物查看敌情，踏入怪物格开战。胜利后选牌或跳过，再点继续冒险。</p>
+                    <p>前三层集齐黄钥匙后到出口确认离开。蓝门后可选牌，红门后有可选精英与宝箱。钥匙仅本层有效。第四层击败深渊领主后前往出口。</p>
+                    <p>踩机关开捷径。休息点每层可用一次，商人库存按层刷新。事件可以离开，祭坛在选牌时扣费。重新挑战会恢复入层状态。</p>
                 </section>
 
                 <section class="help-section">
@@ -277,28 +280,67 @@
         <!-- 顶部 HUD -->
         <div class="map-header">
             <div class="map-hud-left">
-                <span class="map-hud-item">🏰 第 <span id="explore-floor">1</span> 层</span>
+                <span class="map-hud-item">🏰 <span id="explore-floor">1</span></span>
                 <span class="map-hud-item">❤️ <span id="explore-hp-text">50/50</span></span>
             </div>
             <div class="map-hud-right">
                 <span class="map-hud-item">💰 <span id="explore-gold">0</span></span>
-                <span class="map-hud-item">🗝️ <span id="explore-keys">0/2</span></span>
+                <span class="map-hud-item">🟡 <span id="explore-keys">0/2</span></span>
+                <span class="map-hud-item">🔵 <span id="explore-keys-blue">0</span></span>
+                <span class="map-hud-item">🔴 <span id="explore-keys-red">0</span></span>
                 <button class="btn btn-small btn-secondary" onclick="Game.viewDeck()">🃏 卡组</button>
                 <button class="btn btn-small btn-quit" onclick="GameMap.backToMenu()">退出</button>
             </div>
         </div>
 
-        <!-- 地图主体 -->
-        <div class="map-container">
-            <div id="map-grid" class="map-grid">
-                <!-- 动态生成格子 -->
+        <!-- V0.4 三栏布局 -->
+        <div class="map-body">
+            <!-- 左侧信息栏 -->
+            <div class="map-sidebar map-sidebar-left">
+                <div class="sidebar-section">
+                    <div class="sidebar-title">🎯 探索目标</div>
+                    <div id="explore-goal" class="sidebar-text">收集黄色钥匙，到达出口</div>
+                </div>
+                <div class="sidebar-section">
+                    <div class="sidebar-title">🗝️ 钥匙进度</div>
+                    <div class="sidebar-text">🟡 黄色: <span id="sidebar-yellow-keys">0/2</span></div>
+                    <div class="sidebar-text">🔵 蓝色: <span id="sidebar-blue-keys">0</span></div>
+                    <div class="sidebar-text">🔴 红色: <span id="sidebar-red-keys">0</span></div>
+                </div>
+                <div class="sidebar-section">
+                    <div class="sidebar-title">📖 图例</div>
+                    <div class="sidebar-text">🧙 玩家 | 👹 普通怪 | 👺 精英 | 👑 Boss</div>
+                    <div class="sidebar-text">🟡 出口 | 🔵 选牌 | 🔴 精英<br>🚪 彩门 | 🎴 卡牌宝箱<br>🔧 机关 | ✅ 已启动<br>🚧 机关门 | 🟩 已开启</div>
+                    <div class="sidebar-text">📦 宝箱 | ⛺ 休息 | 🧑‍⚖️ 商人</div>
+                    <div class="sidebar-text">❓ 事件 | 🔒 出口<br>WASD / 方向键 / 点击相邻格</div>
+                </div>
+            </div>
+
+            <!-- 中间地图 -->
+            <div class="map-container">
+                <div id="map-grid" class="map-grid"></div>
+            </div>
+
+            <!-- 右侧信息栏 -->
+            <div class="map-sidebar map-sidebar-right">
+                <div class="sidebar-section">
+                    <div class="sidebar-title">👹 怪物预览</div>
+                    <div id="monster-preview" style="display:none;"></div>
+                </div>
+                <div class="sidebar-section">
+                    <div class="sidebar-title">📜 探索日志</div>
+                    <div id="explore-log-content" class="log-content"></div>
+                </div>
             </div>
         </div>
+    </div>
 
-        <!-- 探索日志 -->
-        <div class="explore-log">
-            <div class="log-header">📜 探索日志</div>
-            <div id="explore-log-content" class="log-content"></div>
+    <!-- V0.4 神秘事件弹窗 -->
+    <div id="event-modal" class="deck-modal">
+        <div class="deck-modal-content" style="max-width:400px;">
+            <h3 id="event-title">❓ 神秘事件</h3>
+            <p id="event-desc" style="margin:10px 0;color:var(--text-secondary);"></p>
+            <div id="event-options"></div>
         </div>
     </div>
 

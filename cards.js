@@ -169,9 +169,9 @@ function buildStarterDeck() {
 /**
  * 从奖励池中随机抽取 3 张不重复的卡牌
  */
-function generateRewardCards(count = 3) {
-    // 复制奖励池，避免修改原数组
-    const pool = [...CARDS.reward_pool];
+function generateRewardCards(count = 3, premium = false) {
+    // 精英和祭坛只提供非初始牌，保留原权重。
+    const pool = CARDS.reward_pool.filter(id => !premium || !CARDS.starter_deck.includes(id));
     const selected = [];
 
     while (selected.length < count && pool.length > 0) {

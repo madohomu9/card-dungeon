@@ -64,6 +64,35 @@ const ENEMIES = {
         ]
     },
 
+    // ========== V0.4 精英怪物 ==========
+    elite_guard: {
+        id: 'elite_guard',
+        name: '精英守卫',
+        maxHp: 60,
+        icon: '👺',
+        color: '#9333ea',
+        isElite: true,
+        actions: [
+            { type: 'attack', damage: 14, description: '利刃斩击' },
+            { type: 'defend', shield: 12, description: '钢铁防御' },
+            { type: 'attack', damage: 8, times: 2, description: '双重打击' }
+        ]
+    },
+
+    elite_mage: {
+        id: 'elite_mage',
+        name: '精英法师',
+        maxHp: 45,
+        icon: '🧙',
+        color: '#9333ea',
+        isElite: true,
+        actions: [
+            { type: 'attack', damage: 16, description: '暗影箭' },
+            { type: 'defend', shield: 8, description: '魔法护盾' },
+            { type: 'attack', damage: 10, description: '法术冲击' }
+        ]
+    },
+
     // ========== 深渊领主（最终Boss） ==========
     abyssal_lord: {
         id: 'abyssal_lord',

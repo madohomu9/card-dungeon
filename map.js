@@ -1,165 +1,138 @@
-/**
- * map.js - 地图探索模式（4 层地下城）
- *
- * 瓦片类型 (tile.type):
- *   'wall'    墙壁（不可通过）
- *   'floor'   地板（可走）
- *   'monster' 怪物（触发战斗，胜利后变为 floor）
- *   'key'     钥匙（拾取后变为 floor）
- *   'chest'   宝箱（开启后变为 floor）
- *   'exit'    出口（需要收集足够钥匙才能通过）
- *   'merchant' 商人（打开商店）
- *   'rest'    休息点（恢复 HP，只能用一次）
- *
- * 字符图标记：
- *   # = 墙
- *   . = 地板
- *   P = 玩家起点
- *   M = 普通怪物（按顺序分配 monsterGroups）
- *   K = 钥匙
- *   C = 宝箱（金币 20）
- *   X = 出口
- *   N = 商人 (merchant)
- *   R = 休息点 (rest)
- */
-
-// ============================================================
-// 四层地图定义
-// ============================================================
+// 静态地图：# 墙 . 地板 P 出生点 X 出口 K 黄钥匙 k/B 蓝钥匙/门 r/D 红钥匙/门
+// M 普通战斗 E 精英 Z 最终Boss C 金币 A 选牌 N 商人 R 休息 ! 事件 S/T 机关/门
 const FLOOR_MAPS = {
-    // ============================================================
-    // 第一层：地牢入口 13×13
-    // ============================================================
     floor_1: {
         name: '地牢入口',
-        rows: 13,
-        cols: 13,
-        exitKeysRequired: 2,
-        monsterGroups: [
-            ['slime'],
-            ['slime', 'slime'],
-            ['skeleton'],
-            ['bats']
-        ],
-        asciiMap: [
-            '#############',
-            '#P....M.....#',
-            '#....###..K.#',
-            '#....###....#',
-            '#....###....#',
-            '#.#########M#',
-            '#.#########.#',
-            '#....###....#',
-            '#.C..###....#',
-            '#..K..M...X.#',
-            '#....###....#',
-            '#############',
-            '#############'
-        ]
-    },
-
-    // ============================================================
-    // 第二层：废弃城堡 15×15
-    // 关键物品：2 钥匙 + 2 宝箱 + 1 商人 + 1 休息点 + 4 怪物 + 出口
-    // 每行严格 15 字符，已通过 BFS 验证所有关键物品可达
-    // ============================================================
-    floor_2: {
-        name: '废弃城堡',
         rows: 15,
         cols: 15,
         exitKeysRequired: 2,
         monsterGroups: [
             ['skeleton'],
-            ['bats'],
-            ['goblin'],
-            ['skeleton', 'bats']
+            ['bats']
         ],
         asciiMap: [
             '###############',
-            '#P...#...#....#',
-            '#....M.N.M..K.#',
-            '#....#...#....#',
-            '##.####.####.##',
-            '##.####.####.##',
-            '#....#...#....#',
-            '#.R....C.M..K.#',
-            '#....#...#....#',
-            '##.#########.##',
-            '##.#########.##',
-            '#....#####....#',
-            '#.C..M####..X.#',
-            '#....#####....#',
+            '#P...#..#....##',
+            '#....#A.#..K.##',
+            '#....#B##....##',
+            '###.##.###.####',
+            '#....#C##....##',
+            '#.K..#.##....##',
+            '#........M....#',
+            '##.########.###',
+            '#...#....#....#',
+            '#...M..C.#....#',
+            '#...#....#....#',
+            '##.###..###.###',
+            '#.k.##..##..X##',
             '###############'
         ]
     },
 
-    // ============================================================
-    // 第三层：幽暗迷宫 17×17
-    // 关键物品：3 钥匙 + 3 宝箱 + 5 怪物 + 出口
-    // ============================================================
-    floor_3: {
-        name: '幽暗迷宫',
-        rows: 17,
-        cols: 17,
-        exitKeysRequired: 3,
+    floor_2: {
+        name: '废弃城堡',
+        rows: 19,
+        cols: 19,
+        exitKeysRequired: 2,
         monsterGroups: [
             ['goblin'],
-            ['skeleton', 'skeleton'],
-            ['goblin', 'bats'],
-            ['goblin', 'skeleton', 'bats'],
-            ['slime', 'slime', 'slime']
+            ['skeleton'],
+            ['elite_guard']        // E: 精英怪（危险路线）
         ],
+        eliteGroupIndices: [2],  // 第3组是精英
+        eliteChest: [2, 10],
         asciiMap: [
-            '#################',
-            '#P..##...##....##',
-            '#...M..K.M...C.##',
-            '#...##...##....##',
-            '##.####.#####.###',
-            '##.####.#####.###',
-            '#...#...#...#...#',
-            '#.R.M.K.M.M.M.K.#',
-            '#...#...#...#...#',
-            '##.####.######.##',
-            '##.####.######.##',
-            '##.####.######.##',
-            '#...##...####...#',
-            '#.C..M.N...M..X.#',
-            '#...##...####...#',
-            '#################',
-            '#################'
+            '###################',
+            '#P..#...##....#...#',
+            '#.....N.##C...#.A.#',
+            '#...#...##....#...#',
+            '##.###.####E####.##',
+            '#...#....#...#...##',
+            '#.R...C..#.K.##B###',
+            '#...#....#...#...##',
+            '##.###.####M###.###',
+            '#.................#',
+            '##.###.####M###.###',
+            '#...#...##...#...##',
+            '#.C.#.!.##.K.#....#',
+            '#...#...##...###..#',
+            '##.###.#########.##',
+            '#...#...##...#....#',
+            '#.k.............X.#',
+            '#...#...##...#....#',
+            '###################'
         ]
     },
 
-    // ============================================================
-    // 第四层：深渊王座 13×13（最终 Boss）
-    // 3个M = 3个怪物组：守卫1(skeleton)、守卫2(goblin)、最终Boss(abyssal_lord)
-    // 必须击败Boss才能解锁出口
-    // ============================================================
+    floor_3: {
+        name: '幽暗迷宫',
+        rows: 21,
+        cols: 21,
+        exitKeysRequired: 3,
+        monsterGroups: [
+            ['goblin'],
+            ['skeleton'],
+            ['bats'],
+            ['goblin', 'skeleton'],
+            ['elite_mage']         // E: 精英怪（红门房）
+        ],
+        eliteGroupIndices: [4],
+        trapPairs: [
+            { trapId: 'trap1', doorId: 'door1', trapPos: [5, 6], doorPos: [4, 6], target: [2, 6], name: '商人回廊' },
+            { trapId: 'trap2', doorId: 'door2', trapPos: [15, 6], doorPos: [14, 8], target: [18, 11], name: '南侧宝库' }
+        ],
+        eliteChest: [16, 15],
+        asciiMap: [
+            '#####################',
+            '#P..#...##...#......#',
+            '#.....N.##.C...#..k.#',
+            '#...#...##...#.#....#',
+            '##.###T###.##########',
+            '#...#.S.##.##...#...#',
+            '#.R.#.K.##.##.K.#.A.#',
+            '#...#...##.##...#...#',
+            '##.###M###.###M###B##',
+            '##.###.###.###.###.##',
+            '#...................#',
+            '##.###.###.###r#.##.#',
+            '#...##M###.#####.##.#',
+            '#.C.#...##.#####D##.#',
+            '#...#.K.T..#####.##.#',
+            '#####.S.##..###.E.#.#',
+            '######.###..###C..#M#',
+            '#.......##...##..#..#',
+            '#.!.#...##.C.#####.X#',
+            '#...#...##...#####..#',
+            '#####################'
+        ]
+    },
+
     floor_4: {
         name: '深渊王座',
-        rows: 13,
-        cols: 13,
+        rows: 15,
+        cols: 15,
         exitKeysRequired: 0,
         bossEnemyId: 'abyssal_lord',
         monsterGroups: [
-            ['skeleton'],          // M1: 守卫1
-            ['goblin'],            // M2: 守卫2
-            ['abyssal_lord']       // M3: 最终Boss
+            ['skeleton'],
+            ['goblin']
         ],
         asciiMap: [
-            '#############',
-            '#P.....#....#',
-            '#..C...#..R.#',
-            '#......#....#',
-            '#..##..#..#.#',
-            '#..#...M..#.#',     // M1 (5,7) skeleton
-            '#..#.###.#.N#',
-            '#..#.....#..#',
-            '#..M..##....#',     // M2 (8,3) goblin
-            '#..#..#..#..#',
-            '#..#..#..#M##',     // M3 (10,10) Boss - 在出口上方
-            '#.....X.....#',     // (11,6) 出口
-            '#############'
+            '###############',
+            '#P..#....#....#',
+            '#.....N....C..#',
+            '#...#....#....#',
+            '##.####.###.###',
+            '#...#..R.#...##',
+            '#.............#',
+            '#######M#######',
+            '#....#...#....#',
+            '#.C.M.........#',
+            '#....#...#....#',
+            '#######Z#######',
+            '#####.....#####',
+            '######.X.######',
+            '###############'
         ]
     }
 };
@@ -215,8 +188,11 @@ const GameMap = {
         playerPos: { row: 1, col: 1 },
         playerStart: { row: 1, col: 1 },
         gold: 0,
-        keys: 0,                 // 本层当前钥匙数
+        keys: 0,                 // 本层黄色钥匙数（出口钥匙）
+        keys_blue: 0,            // 🔵 蓝色钥匙数
+        keys_red: 0,             // 🔴 红色钥匙数
         exitKeysRequired: 2,
+        defeatedEnemies: 0,
         totalCollectedKeys: 0,   // 累计拾取钥匙数（用于通关结算显示）
         boughtItems: {},         // 已购买商品 {potion:true, ...} 按楼层独立
         floorBoughtItems: {},    // ⚠️ 按楼层记录的已购商品 {0:{potion:true}, 1:{...}}
@@ -244,6 +220,7 @@ const GameMap = {
             maxEnergy: Game.CONFIG.PLAYER_ENERGY
         };
 
+        this.state.defeatedEnemies = 0;
         this.state.floorIndex = 0;
         this.state.gold = 0;
         this.state.keys = 0;
@@ -276,13 +253,15 @@ const GameMap = {
      */
     debugJumpToFloor() {
         if (!this.DEBUG_MODE) return;
-        const choice = prompt('输入要跳转的楼层（1-4）：', '4');
-        if (!choice) return;
-        const floorIdx = parseInt(choice) - 1;
-        if (isNaN(floorIdx) || floorIdx < 0 || floorIdx > 3) {
-            alert('无效楼层，请输入 1-4');
-            return;
-        }
+        const options = Object.values(FLOOR_MAPS).map((floor, index) => [
+            `第 ${index + 1} 层 · ${floor.name}`, () => this.startDebugFloor(index)
+        ]);
+        options.push(['取消', () => {}]);
+        this.showOptions('🔧 选择调试楼层', '从所选楼层起点开始，使用初始卡组和 50 金币。', options);
+    },
+
+    startDebugFloor(floorIdx) {
+        if (!this.DEBUG_MODE || !FLOOR_MAPS[`floor_${floorIdx + 1}`]) return;
         // 初始化探索模式（保持正常游戏机制，只跳楼层）
         Game.state.permanentDeck = [...CARDS.starter_deck];
         Game.state.gameMode = 'explore';
@@ -293,6 +272,9 @@ const GameMap = {
             energy: 0,
             maxEnergy: Game.CONFIG.PLAYER_ENERGY
         };
+        this.bindKeys();
+        this.bindResize();
+        this.state.defeatedEnemies = 0;
         this.state.floorIndex = floorIdx;
         this.state.gold = 50;  // 调试给一些金币
         this.state.keys = 0;
@@ -309,9 +291,135 @@ const GameMap = {
         this.renderExploreHUD();
     },
 
-    /**
-     * 监听窗口尺寸变化，自动重算地图大小
-     */
+    // ============================================================
+    // V0.4: 怪物信息预览（鼠标悬停）
+    // ============================================================
+    battleReward(tile) {
+        const boss = tile.data.enemyIds.some(id => ENEMIES[id].isBoss);
+        return { boss, gold: boss ? 100 : tile.data.isElite ? 30 : 10, premium: tile.data.isElite };
+    },
+
+    showMonsterPreview(tile) {
+        const preview = document.getElementById('monster-preview');
+        if (!preview || !tile.data?.enemyIds) return;
+
+        const isElite = tile.data.isElite;
+        const { boss: isBoss, gold: rewardGold, premium } = this.battleReward(tile);
+        const rewardType = premium ? '非初始卡牌三选一' : '普通卡牌三选一';
+
+        let html = '';
+        for (const eid of tile.data.enemyIds) {
+            const def = ENEMIES[eid];
+            if (!def) continue;
+            const typeLabel = isBoss ? '最终Boss' : (isElite ? '精英' : '普通');
+            const danger = def.maxHp > 80 ? '⭐⭐⭐' : def.maxHp > 40 ? '⭐⭐' : '⭐';
+            html += `<div style="margin-bottom:6px;">
+                <div style="font-size:20px;">${def.icon} <b>${def.name}</b></div>
+                <div style="color:var(--text-secondary);font-size:12px;">HP: ${def.maxHp} | 类型: ${typeLabel} | 危险: ${danger}</div>
+                <div style="font-size:12px;">行动: ${def.actions.map(a => a.description).join('、')}</div>
+            </div>`;
+        }
+        html += `<div style="border-top:1px solid var(--border);padding-top:4px;font-size:12px;">
+            💰 奖励: ${rewardGold} 金币 | ${rewardType}
+        </div>`;
+
+        preview.innerHTML = html;
+        preview.style.display = 'block';
+    },
+
+    hideMonsterPreview() {
+        const preview = document.getElementById('monster-preview');
+        if (preview) preview.style.display = 'none';
+    },
+
+    // ============================================================
+    // V0.4: 神秘事件系统
+    // ============================================================
+    // 每次展示只接受一次操作，包括键盘重复按键和已经移除的旧按钮。
+    showOptions(title, desc, options) {
+        const modal = document.getElementById('event-modal');
+        const list = document.getElementById('event-options');
+        document.getElementById('event-title').textContent = title;
+        document.getElementById('event-desc').textContent = desc;
+        list.replaceChildren();
+        for (const [label, action] of options) {
+            const btn = document.createElement('button');
+            btn.className = 'btn btn-secondary';
+            btn.textContent = label;
+            btn.onclick = () => {
+                if (!list.contains(btn) || !modal.classList.contains('active')) return;
+                list.replaceChildren();
+                modal.classList.remove('active');
+                const refreshMap = Game.state.screen === 'map';
+                action();
+                if (!refreshMap) return;
+                this.renderMap();
+                this.renderExploreHUD();
+            };
+            list.appendChild(btn);
+        }
+        modal.classList.add('active');
+    },
+
+    showCardChoice(tile, payment = null) {
+        // 取消献祭不扣资源，保留同一组候选，防止反复刷新。
+        tile.choices ??= generateRewardCards(3, !!payment);
+        const options = tile.choices.map(card => [
+            card.icon + ' ' + card.name + ' · ' + card.cost + '费 · ' + card.description,
+            () => {
+                if (tile.cleared) return;
+                if (payment === 'hp') {
+                    if (Game.state.player.hp <= 8) return;
+                    Game.state.player.hp -= 8;
+                } else if (payment === 'gold') {
+                    if (this.state.gold < 25) return;
+                    this.state.gold -= 25;
+                }
+                tile.cleared = true;
+                Game.state.permanentDeck.push(card.id);
+                this.addLog('player', '🎁 获得卡牌 ' + card.name);
+            }
+        ]);
+        options.push([payment ? '取消献祭（不扣资源）' : '跳过并关闭宝箱', () => {
+            if (!payment) tile.cleared = true;
+        }]);
+        const cost = payment === 'hp' ? '8 HP' : '25 金币';
+        this.showOptions(payment ? '🔮 神秘祭坛' : '🎴 卡牌宝箱',
+            payment ? '选牌时支付 ' + cost : '选择一张加入永久卡组，跳过后无法再领取。', options);
+    },
+
+    showEvent(tile) {
+        if (tile.cleared) return;
+        const player = Game.state.player;
+        const alchemist = this.state.floorIndex === 1;
+        const options = [];
+        const offer = (label, available, action) => {
+            if (available) options.push([label, action]);
+        };
+        if (alchemist) {
+            offer('10 金币 · 恢复 10 HP', this.state.gold >= 10 && player.hp < player.maxHp, () => {
+                this.state.gold -= 10;
+                this.healPlayer(10);
+                tile.cleared = true;
+                this.addLog('player', '🧙 购买药剂，支付 10 金币');
+            });
+            offer('15 金币 · 获得随机卡牌', this.state.gold >= 15, () => {
+                const card = generateRewardCards(1)[0];
+                this.state.gold -= 15;
+                Game.state.permanentDeck.push(card.id);
+                tile.cleared = true;
+                this.showCardObtained(card);
+                this.addLog('player', '🧙 支付 15 金币，获得 ' + card.name);
+            });
+        } else {
+            offer('8 HP · 非初始卡牌三选一', player.hp > 8, () => this.showCardChoice(tile, 'hp'));
+            offer('25 金币 · 非初始卡牌三选一', this.state.gold >= 25, () => this.showCardChoice(tile, 'gold'));
+        }
+        const desc = options.length ? '仅显示可用选项。离开后可以再来。' : '当前没有可用交易，补充资源后再来吧。';
+        options.push(['离开', () => {}]);
+        this.showOptions(alchemist ? '🧙 流浪炼金师' : '🔮 神秘祭坛', desc, options);
+    },
+
     bindResize() {
         window.removeEventListener('resize', this._resizeHandler);
         this._resizeHandler = () => {
@@ -337,10 +445,15 @@ const GameMap = {
 
         // 本层钥匙重置（但累计拾取保留）
         this.state.keys = 0;
+        this.state.keys_blue = 0;
+        this.state.keys_red = 0;
         this.state.bossDefeated = false;  // ⚠️ 每层重置Boss状态
 
         // ⚠️ 按楼层加载已购买商品（每个商人独立库存）
-        this.state.boughtItems = this.state.floorBoughtItems[floorIdx] || {};
+        this.state.boughtItems = { ...this.state.floorBoughtItems[floorIdx] };
+        this.state.battlePending = null;
+        this._pendingExit = null;
+        this._buying = false;
 
         this.state.tiles = this.buildTiles(mapDef);
 
@@ -362,9 +475,8 @@ const GameMap = {
             gold: this.state.gold,
             permanentDeck: [...Game.state.permanentDeck],
             totalCollectedKeys: this.state.totalCollectedKeys,
-            boughtItems: { ...this.state.boughtItems },
-            floorBoughtItems: { ...this.state.floorBoughtItems },  // ⚠️ 保存所有楼层的商人状态
-            bossDefeated: this.state.bossDefeated               // ⚠️ 保存Boss状态
+            defeatedEnemies: this.state.defeatedEnemies,
+            floorBoughtItems: structuredClone(this.state.floorBoughtItems)
         };
     },
 
@@ -387,21 +499,10 @@ const GameMap = {
         // 恢复地图状态
         this.state.gold = snap.gold;
         this.state.totalCollectedKeys = snap.totalCollectedKeys;
-        this.state.boughtItems = { ...snap.boughtItems };
-        // ⚠️ 恢复所有楼层的商人库存状态（防止重新挑战刷商品）
-        if (snap.floorBoughtItems) {
-            this.state.floorBoughtItems = { ...snap.floorBoughtItems };
-        }
-        // ⚠️ 恢复Boss状态（进入楼层时应为未击败）
-        this.state.bossDefeated = snap.bossDefeated || false;
-        this.state.restUsed = false;
-        this.state.keys = 0;
+        this.state.defeatedEnemies = snap.defeatedEnemies;
+        this.state.floorBoughtItems = structuredClone(snap.floorBoughtItems);
+        this.loadFloor(this.state.floorIndex);
 
-        // 重新加载地图（重置所有怪物/钥匙/宝箱）
-        this.state.tiles = this.buildTiles(FLOOR_MAPS[`floor_${this.state.floorIndex + 1}`]);
-        this.state.playerPos = { ...this.state.playerStart };
-
-        // 不重新保存快照（保持原快照）
         this.state.active = true;
         Game.showScreen('map-screen');
         this.addLog('system', `🔄 重新挑战第 ${this.state.floorIndex + 1} 层（已恢复状态）`);
@@ -415,12 +516,18 @@ const GameMap = {
     buildTiles(mapDef) {
         const { rows, cols, asciiMap, monsterGroups } = mapDef;
 
+        // 收集所有 M(普通怪) 和 E(精英怪) 的位置，按顺序分配怪物组
         const monsterPositions = [];
+        const elitePositions = [];
         for (let r = 0; r < rows; r++) {
             for (let c = 0; c < cols; c++) {
                 if (asciiMap[r][c] === 'M') monsterPositions.push({ row: r, col: c });
+                if (asciiMap[r][c] === 'E') elitePositions.push({ row: r, col: c });
             }
         }
+
+        // 精英组索引（从配置读取，默认最后一组是精英）
+        const eliteIdx = mapDef.eliteGroupIndices || [];
 
         const tiles = [];
         for (let r = 0; r < rows; r++) {
@@ -437,20 +544,56 @@ const GameMap = {
                         tile.type = 'monster';
                         const idx = monsterPositions.findIndex(p => p.row === r && p.col === c);
                         const enemyIds = monsterGroups[idx % monsterGroups.length];
-                        tile.data = { enemyIds };
+                        tile.data = { enemyIds, isElite: false };
                         break;
                     }
-                    case 'K': tile.type = 'key'; break;
+                    case 'E': {
+                        // 精英怪 — 从 eliteGroupIndices 取对应怪物组
+                        const eIdx = elitePositions.findIndex(p => p.row === r && p.col === c);
+                        const groupIdx = eliteIdx[eIdx] !== undefined ? eliteIdx[eIdx] : monsterGroups.length - 1;
+                        const enemyIds = monsterGroups[groupIdx];
+                        tile.type = 'monster';
+                        tile.data = { enemyIds, isElite: true };
+                        break;
+                    }
+                    case 'K': tile.type = 'key_yellow'; break;
+                    case 'k': tile.type = 'key_blue'; break;
+                    case 'r': tile.type = 'key_red'; break;
+                    case 'B': tile.type = 'door_blue'; break;
+                    case 'D': tile.type = 'door_red'; break;
+                    case 'Z':
+                        tile.type = 'monster';
+                        tile.data = { enemyIds: [mapDef.bossEnemyId], isElite: false };
+                        break;
+                    case 'A': tile.type = 'card_chest'; break;
                     case 'C': tile.type = 'chest'; tile.data = { gold: 20 }; break;
                     case 'X': tile.type = 'exit'; break;
                     case 'N': tile.type = 'merchant'; break;
                     case 'R': tile.type = 'rest'; break;
+                    case 'S': tile.type = 'trap'; tile.data = { activated: false }; break;
+                    case 'T': tile.type = 'trap_door'; tile.data = { open: false }; break;
+                    case '!': tile.type = 'event'; break;
                     default: tile.type = 'floor';
                 }
                 row.push(tile);
             }
             tiles.push(row);
         }
+
+        // 关联机关与机关门
+        if (mapDef.trapPairs) {
+            for (const pair of mapDef.trapPairs) {
+                const [tr, tc] = pair.trapPos;
+                const [dr, dc] = pair.doorPos;
+                if (tiles[tr] && tiles[tr][tc]) {
+                    tiles[tr][tc].data = { trapId: pair.trapId, activated: false };
+                }
+                if (tiles[dr] && tiles[dr][dc]) {
+                    tiles[dr][dc].data = { doorId: pair.doorId, trapId: pair.trapId, open: false };
+                }
+            }
+        }
+
         return tiles;
     },
 
@@ -490,14 +633,7 @@ const GameMap = {
 
     tryMove(dr, dc) {
         // ⚠️ 弹窗打开时禁止地图移动
-        const shopModal = document.getElementById('shop-modal');
-        const deckModal = document.getElementById('deck-modal');
-        const exitModal = document.getElementById('exit-modal');
-        if ((shopModal && shopModal.classList.contains('active')) ||
-            (deckModal && deckModal.classList.contains('active')) ||
-            (exitModal && exitModal.classList.contains('active'))) {
-            return;
-        }
+        if (Game.state.screen !== 'map' || document.querySelector('.deck-modal.active')) return;
 
         const { row, col } = this.state.playerPos;
         const newR = row + dr;
@@ -508,6 +644,34 @@ const GameMap = {
         const tile = this.state.tiles[newR][newC];
 
         if (tile.type === 'wall') return;
+
+        // ⚠️ 未开启的门：禁止通行
+        if (tile.type === 'door_blue' && !tile.cleared) {
+            if (this.state.keys_blue <= 0) {
+                this.addLog('system', `🚪 需要蓝色钥匙才能打开此门（当前 ${this.state.keys_blue} 把）`);
+                return;
+            }
+            this.state.keys_blue--;
+            tile.cleared = true;
+            tile.type = 'floor';
+            this.addLog('player', `🔵 用蓝色钥匙打开了门！（剩余 ${this.state.keys_blue} 把蓝钥匙）`);
+        }
+        if (tile.type === 'door_red' && !tile.cleared) {
+            if (this.state.keys_red <= 0) {
+                this.addLog('system', `🚪 需要红色钥匙才能打开此门（当前 ${this.state.keys_red} 把）`);
+                return;
+            }
+            this.state.keys_red--;
+            tile.cleared = true;
+            tile.type = 'floor';
+            this.addLog('player', `🔴 用红色钥匙打开了门！（剩余 ${this.state.keys_red} 把红钥匙）`);
+        }
+
+        // ⚠️ 未开启的机关门：禁止通行
+        if (tile.type === 'trap_door' && !tile.data?.open) {
+            this.addLog('system', `🔒 机关门紧闭，需要先启动对应的机关`);
+            return;
+        }
 
         // 怪物 → 触发战斗
         if (tile.type === 'monster' && !tile.cleared) {
@@ -539,20 +703,67 @@ const GameMap = {
             this.addLog('system', '🏕️ 休息点已经使用过了');
         }
 
-        // 钥匙
-        if (tile.type === 'key' && !tile.cleared) {
+        // 黄色钥匙（出口钥匙）
+        if (tile.type === 'key_yellow' && !tile.cleared) {
             tile.cleared = true;
             this.state.keys++;
             this.state.totalCollectedKeys++;
-            this.addLog('player', `🗝️ 拾取钥匙！（${this.state.keys}/${this.state.exitKeysRequired}）`);
+            this.addLog('player', `🟡 拾取黄色钥匙！（${this.state.keys}/${this.state.exitKeysRequired}）`);
+        }
+
+        // 蓝色钥匙
+        if (tile.type === 'key_blue' && !tile.cleared) {
+            tile.cleared = true;
+            this.state.keys_blue++;
+            this.state.totalCollectedKeys++;
+            this.addLog('player', `🔵 拾取蓝色钥匙！（${this.state.keys_blue} 把）`);
+        }
+
+        // 红色钥匙
+        if (tile.type === 'key_red' && !tile.cleared) {
+            tile.cleared = true;
+            this.state.keys_red++;
+            this.state.totalCollectedKeys++;
+            this.addLog('player', `🔴 拾取红色钥匙！（${this.state.keys_red} 把）`);
         }
 
         // 宝箱
+        if (tile.type === 'card_chest' && !tile.cleared) this.showCardChoice(tile);
         if (tile.type === 'chest' && !tile.cleared) {
             tile.cleared = true;
             const gold = tile.data?.gold || 20;
             this.state.gold += gold;
             this.addLog('player', `💰 打开宝箱，获得 ${gold} 金币！`);
+        }
+
+        // ⚠️ 机关：接触时启动
+        if (tile.type === 'trap' && !tile.data?.activated) {
+            tile.data.activated = true;
+            const trapId = tile.data.trapId;
+            this.addLog('player', `🔧 启动了机关！（${trapId}）`);
+            // 打开对应的机关门
+            const mapDef = FLOOR_MAPS[`floor_${this.state.floorIndex + 1}`];
+            if (mapDef.trapPairs) {
+                for (const pair of mapDef.trapPairs) {
+                    if (pair.trapId === trapId) {
+                        const [dr, dc] = pair.doorPos;
+                        if (this.state.tiles[dr] && this.state.tiles[dr][dc]) {
+                            this.state.tiles[dr][dc].data.open = true;
+                            this.addLog('system', '🚪 ' + pair.name + '已开启，第' + (dr+1) + '行第' + (dc+1) + '列');
+                            this.showOptions('🔧 ' + pair.name, '捷径已开启。地图上的 🟩 标记可通行的机关门。', [['继续探索', () => {}]]);
+                        }
+                    }
+                }
+            }
+        }
+
+        // ⚠️ 神秘事件
+        if (tile.type === 'event' && !tile.cleared) {
+            this.showEvent(tile);
+            this.state.playerPos = { row: newR, col: newC };
+            this.renderMap();
+            this.renderExploreHUD();
+            return;
         }
 
         // 正常移动
@@ -606,10 +817,10 @@ const GameMap = {
         for (let r = 0; r < this.state.rows; r++) {
             for (let c = 0; c < this.state.cols; c++) {
                 const t = this.state.tiles[r][c];
-                if (t.type === 'monster') {
-                    totalMonsters++;
-                    if (t.cleared) defeatedMonsters++;
-                } else if (t.type === 'chest') {
+                if (t.data?.enemyIds) {
+                    totalMonsters += t.data.enemyIds.length;
+                    if (t.cleared) defeatedMonsters += t.data.enemyIds.length;
+                } else if (t.type === 'chest' || t.type === 'card_chest') {
                     totalChests++;
                     if (t.cleared) openedChests++;
                 }
@@ -661,9 +872,9 @@ const GameMap = {
 
         // F4：显示最终通关；其他层：显示楼层完成
         if (this.state.floorIndex >= 3) {
-            setTimeout(() => this.showFinalVictory(), 300);
+            this.showFinalVictory();
         } else {
-            setTimeout(() => this.showFloorComplete(), 300);
+            this.showFloorComplete();
         }
     },
 
@@ -736,22 +947,11 @@ const GameMap = {
         document.getElementById('result-icon').textContent = '👑';
         document.getElementById('result-title').textContent = '🏆 通关地下城！';
 
-        // 统计击败怪物数
-        let totalMonsters = 0, defeatedMonsters = 0;
-        for (let r = 0; r < this.state.rows; r++) {
-            for (let c = 0; c < this.state.cols; c++) {
-                const t = this.state.tiles[r][c];
-                if (t.type === 'floor' && t.data && t.data.enemyIds) {
-                    totalMonsters++;
-                    if (t.cleared) defeatedMonsters++;
-                }
-            }
-        }
-
+        document.getElementById('restart-floor-btn').onclick = () => this.retryFloor();
         document.getElementById('result-desc').textContent =
             `你击败了深渊领主，征服了整座地下城！\n` +
             `剩余生命：${Game.state.player.hp}/${Game.state.player.maxHp} · 金币：${this.state.gold} · 卡组：${Game.state.permanentDeck.length} 张\n` +
-            `击败怪物：${defeatedMonsters} · 累计钥匙：${this.state.totalCollectedKeys}`;
+            `击败怪物：${this.state.defeatedEnemies} · 累计钥匙：${this.state.totalCollectedKeys}`;
         document.getElementById('next-floor-btn').style.display = 'none';
     },
 
@@ -771,7 +971,8 @@ const GameMap = {
 
         this.addLog('system', `⚔️ 遭遇战斗！${enemyNames}`);
 
-        this.state.battlePending = { enemyIds, tilePos: { row, col } };
+        this.hideMonsterPreview();
+        this.state.battlePending = { enemyIds, reward: this.battleReward(tile), tilePos: { row, col } };
         Game.startBattleFromMap(enemyIds);
     },
 
@@ -788,8 +989,9 @@ const GameMap = {
             tile.cleared = true;
             tile.type = 'floor';
 
-            // 获得金币
-            const goldReward = 10;
+            // ⚠️ V0.4: 精英怪给30金币，普通怪给10金币，Boss给100
+            const { boss: isBoss, gold: goldReward } = pending.reward;
+            this.state.defeatedEnemies += pending.enemyIds.length;
             this.state.gold += goldReward;
             this.addLog('player', `💰 击败怪物，获得 ${goldReward} 金币！`);
 
@@ -797,12 +999,9 @@ const GameMap = {
             this.state.playerPos = { ...pending.tilePos };
 
             // ⚠️ 检查是否击败了最终Boss
-            if (this.state.floorIndex >= 3) {
-                const bossId = FLOOR_MAPS.floor_4.bossEnemyId;
-                if (pending.enemyIds.includes(bossId)) {
-                    this.state.bossDefeated = true;
-                    this.addLog('system', `👑 深渊领主已被击败！出口已解锁！`);
-                }
+            if (this.state.floorIndex >= 3 && isBoss) {
+                this.state.bossDefeated = true;
+                this.addLog('system', `👑 深渊领主已被击败！出口已解锁！`);
             }
         }
 
@@ -972,6 +1171,7 @@ const GameMap = {
      * 确认移除卡牌（扣费 + 移除）
      */
     confirmRemoveCard(cardId) {
+        if (!this._buying || this.state.boughtItems.remove_card || this.state.gold < SHOP_ITEMS.remove_card.cost) return;
         const deck = Game.state.permanentDeck;
         const idx = deck.indexOf(cardId);
         if (idx < 0) return;
@@ -1040,7 +1240,8 @@ const GameMap = {
         if (!grid) return;
 
         const { rows, cols, tiles, playerPos } = this.state;
-        grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+        grid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
         grid.innerHTML = '';
 
         // ========== ⚠️ 动态计算格子尺寸 ==========
@@ -1063,9 +1264,27 @@ const GameMap = {
                     div.textContent = '🧙';
                     div.classList.add('tile-player');
                 } else if (tile.type === 'monster' && !tile.cleared) {
-                    div.textContent = '👹';
-                } else if (tile.type === 'key' && !tile.cleared) {
-                    div.textContent = '🗝️';
+                    // 精英怪用不同图标
+                    div.textContent = tile.data?.isElite ? '👺' : '👹';
+                    if (tile.data?.isElite) div.classList.add('tile-elite');
+                    if (this.battleReward(tile).boss) {
+                        div.textContent = '👑';
+                        div.classList.add('tile-boss');
+                    }
+                } else if (tile.type === 'key_yellow' && !tile.cleared) {
+                    div.textContent = '🟡';
+                } else if (tile.type === 'key_blue' && !tile.cleared) {
+                    div.textContent = '🔵';
+                } else if (tile.type === 'key_red' && !tile.cleared) {
+                    div.textContent = '🔴';
+                } else if (tile.type === 'door_blue' && !tile.cleared) {
+                    div.textContent = '🚪';
+                    div.classList.add('door-blue');
+                } else if (tile.type === 'door_red' && !tile.cleared) {
+                    div.textContent = '🚪';
+                    div.classList.add('door-red');
+                } else if (tile.type === 'card_chest' && !tile.cleared) {
+                    div.textContent = '🎴';
                 } else if (tile.type === 'chest' && !tile.cleared) {
                     div.textContent = '📦';
                 } else if (tile.type === 'exit') {
@@ -1074,8 +1293,20 @@ const GameMap = {
                     div.textContent = '🧑‍⚖️';
                 } else if (tile.type === 'rest') {
                     div.textContent = this.state.restUsed ? '🏕️' : '⛺';
+                } else if (tile.type === 'trap') {
+                    div.textContent = tile.data.activated ? '✅' : '🔧';
+                } else if (tile.type === 'trap_door') {
+                    div.textContent = tile.data.open ? '🟩' : '🚧';
+                } else if (tile.type === 'event' && !tile.cleared) {
+                    div.textContent = '❓';
                 } else {
                     div.textContent = '';
+                }
+
+                // ⚠️ 怪物悬停信息预览
+                if (tile.type === 'monster' && !tile.cleared && tile.data?.enemyIds) {
+                    div.addEventListener('mouseenter', () => this.showMonsterPreview(tile));
+                    div.addEventListener('mouseleave', () => this.hideMonsterPreview());
                 }
 
                 div.addEventListener('click', () => this.clickTile(r, c));
@@ -1100,7 +1331,7 @@ const GameMap = {
         const containerHeight = container.clientHeight - 8;
 
         // grid gap
-        const gap = 2;
+        const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
         // 计算理论最大格子边长：width/cols vs height/rows，取较小值
         // 还要减去 gap 的影响：每行/每列有 (cols-1) 个 gap
         const tileWidth = Math.floor((containerWidth - (cols - 1) * gap) / cols);
@@ -1136,8 +1367,33 @@ const GameMap = {
         const goldEl = document.getElementById('explore-gold');
         if (goldEl) goldEl.textContent = this.state.gold;
 
+        // 黄色钥匙（出口钥匙）
         const keysEl = document.getElementById('explore-keys');
         if (keysEl) keysEl.textContent = `${this.state.keys}/${this.state.exitKeysRequired}`;
+
+        // V0.4: 蓝/红钥匙
+        const blueEl = document.getElementById('explore-keys-blue');
+        if (blueEl) blueEl.textContent = this.state.keys_blue || 0;
+        const redEl = document.getElementById('explore-keys-red');
+        if (redEl) redEl.textContent = this.state.keys_red || 0;
+
+        // 侧栏钥匙进度
+        const sideY = document.getElementById('sidebar-yellow-keys');
+        if (sideY) sideY.textContent = `${this.state.keys}/${this.state.exitKeysRequired}`;
+        const sideB = document.getElementById('sidebar-blue-keys');
+        if (sideB) sideB.textContent = this.state.keys_blue || 0;
+        const sideR = document.getElementById('sidebar-red-keys');
+        if (sideR) sideR.textContent = this.state.keys_red || 0;
+
+        // 探索目标
+        const goalEl = document.getElementById('explore-goal');
+        if (goalEl) {
+            if (this.state.floorIndex >= 3) {
+                goalEl.textContent = this.state.bossDefeated ? '👑 已击败深渊领主！前往出口通关' : '👹 击败深渊领主解锁出口';
+            } else {
+                goalEl.textContent = this.state.keys >= this.state.exitKeysRequired ? '黄钥匙已集齐，可前往出口或继续探索' : `收集 ${this.state.exitKeysRequired} 把黄钥匙。蓝门选牌，精英可选。`;
+            }
+        }
     },
 
     renderExploreLog() {
