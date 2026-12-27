@@ -141,6 +141,7 @@
     }
 
     function begin() {
+        Dev.exit();
         const {raw} = inspect();
         if (raw != null && !confirm('已有冒险进度。开始新冒险将覆盖当前存档，确定继续？')) return false;
         activate(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),0,raw);
@@ -148,6 +149,7 @@
     }
 
     function resume() {
+        Dev.exit();
         const {d,tiles,raw,error} = inspect();
         if (!d) { menu(); notice(error,true); return; }
         activate(d.id,d.elapsed,raw);
@@ -163,6 +165,7 @@
         GameMap.renderMap();
         GameMap.renderExploreHUD();
         GameMap.addLog('system','已恢复冒险进度');
+        if (d.phase==='map') Guide.start('map');
         if (d.phase==='complete') GameMap.showFloorComplete();
         if (d.phase==='defeat') Game.showDefeat();
     }
@@ -172,7 +175,7 @@
     function write(phase='map',message='已自动保存') {
         clearTimeout(timer);
         timer = null;
-        if (!run || !map.active || Game.state.gameMode!=='explore' || map.battlePending) return false;
+        if (Dev.active || !run || !map.active || Game.state.gameMode!=='explore' || map.battlePending) return false;
         try {
             const all = map.tiles.flat(), choices = {};
             all.forEach((t,i)=>{ if (t.choices && !t.cleared) choices[i]=t.choices.map(c=>c.id); });
@@ -228,7 +231,7 @@
         const r = {id:run?.id,date:Date.now(),elapsed:run?elapsed():0,hp:Game.state.player.hp,
             gold:map.gold,cards:Game.state.permanentDeck.length,kills:map.defeatedEnemies,keys:map.totalCollectedKeys};
         let label = '调试通关 · 不计入记录';
-        if (run) {
+        if (run && !Dev.active) {
             try {
                 if (localStorage.getItem(SLOT)!==previous) throw Error();
                 const h = historyData();

@@ -3,29 +3,28 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>代码地下城 - Code Dungeon</title>
+    <title>卡牌地下城 - CARD DUNGEON</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <!-- ========== 主菜单界面 ========== -->
     <div id="menu-screen" class="screen active">
+        <button class="btn btn-small fullscreen" onclick="Display.toggle()">⛶ 全屏</button>
         <div class="menu-container">
             <div class="emblem"><img class="pixel" src="assets/ui/crown.png" alt=""></div>
-            <h1 class="game-title">代码地下城</h1>
-            <p class="game-subtitle">CODE DUNGEON</p>
+            <h1 class="game-title">卡牌地下城</h1>
+            <p class="game-subtitle">CARD DUNGEON</p>
             <div class="menu-buttons">
                 <button id="continue-btn" class="btn btn-primary" onclick="Save.resume()" disabled>继续冒险</button>
                 <p id="save-summary">暂无冒险存档</p>
                 <button class="btn btn-primary" onclick="GameMap.startExplore()">开始冒险</button>
                 <button class="btn btn-secondary" onclick="Game.startNewGame()">连续战斗</button>
-                <button class="btn btn-secondary" onclick="Game.viewDeck()">查看卡组</button>
+                <button class="btn btn-secondary" onclick="Library.open('guide')">卡牌图鉴</button>
                 <button class="btn btn-secondary" onclick="Save.showHistory()">冒险记录</button>
                 <button class="btn btn-secondary" onclick="Game.showHelp()">游戏说明</button>
-                <!-- DEBUG_MODE：开发测试用，正式发布时隐藏 -->
-                <button id="debug-floor-btn" class="btn btn-secondary" style="display:none;" onclick="GameMap.debugJumpToFloor()">调试：跳到指定楼层</button>
             </div>
             <div class="menu-footer">
-                <p>V0.7</p>
+                V0.9　<button id="debug-floor-btn" style="display:none" onclick="Dev.setup()">开发者调试</button>
             </div>
         </div>
     </div>
@@ -37,7 +36,7 @@
             <div class="help-content">
                 <section class="help-section">
                     <h3>游戏玩法</h3>
-                    <p>《代码地下城》是一款回合制卡牌游戏。你将深入代码地下城，与各种代码怪物战斗。</p>
+                    <p>《卡牌地下城》是一款回合制卡牌游戏。你将探索地下城，构筑卡组，击败深渊领主。</p>
                     <p>探索模式共四层。连续战斗模式共八场。</p>
                     <p>用 WASD、方向键或点击相邻格移动。悬停怪物查看敌情，踏入怪物格开战。胜利后选牌或跳过，再点继续冒险。</p>
                     <p>前三层集齐黄钥匙后到出口确认离开。蓝门后可选牌，红门后有可选精英与宝箱。钥匙仅本层有效。第四层击败深渊领主后前往出口。</p>
@@ -63,6 +62,12 @@
                 </section>
 
                 <section class="help-section">
+                    <h3>卡组成长与存档</h3>
+                    <p>先点选目标，再打出攻击牌。普通胜利获得 10 金币，精英胜利获得 30 金币，选牌后永久加入本局卡组。第二层炼金师出售药剂与随机牌，第三层祭坛可用生命或金币换牌，取消不扣资源。</p>
+                    <p>正式冒险会在移动和完成交互后自动保存，也能保存并退出。在同一浏览器和地址选择“继续冒险”。战斗中途离开会回到战前，战败可重试本层。调试和连续战斗不保存进度。</p>
+                    <button class="btn" onclick="Guide.start('review')">重新查看操作引导</button>
+                </section>
+                <section class="help-section">
                     <h3>小贴士</h3>
                     <ul>
                         <li>护盾抵挡攻击，剩余护盾在下次玩家回合开始时清空</li>
@@ -83,6 +88,8 @@
             <span id="encounter"></span>
             <span>回合 <b id="turn-number">1</b></span>
             <span class="mana">能量 <b id="top-energy"></b></span>
+            <button class="btn btn-small fullscreen" onclick="Display.toggle()">⛶ 全屏</button>
+            <button id="battle-tools" class="btn btn-small debug-only" onclick="Dev.battlePanel()">DEBUG 工具</button>
             <button class="btn btn-small btn-quit" onclick="Game.backToMenu()">退出</button>
         </div>
         <div class="battle-area">
@@ -110,7 +117,7 @@
         <div class="card-area">
             <!-- 左侧：抽牌堆 -->
             <div class="deck-info">
-                <div class="mana">能量 <b id="energy-text">3</b> / 3</div>
+                <div class="mana">能量 <b id="energy-text">3</b> / <span id="energy-max">3</span></div>
                 <div class="pile draw-pile">
                     <div class="pile-icon"></div>
                     <div class="pile-count" id="draw-count">0</div>
@@ -176,6 +183,7 @@
                 <h3 id="deck-title">当前卡组</h3>
                 <button class="btn btn-small btn-secondary" onclick="Game.closeDeck()">✕ 关闭</button>
             </div>
+            <div id="library-tools"></div>
             <div id="deck-list" class="deck-list"></div>
         </div>
     </div>
@@ -231,8 +239,10 @@
                 <span class="map-hud-item"><img class="pixel mini" src="assets/items/key_yellow.png" alt="黄"> <span id="explore-keys">0/2</span></span>
                 <span class="map-hud-item"><img class="pixel mini" src="assets/items/key_blue.png" alt="蓝"> <span id="explore-keys-blue">0</span></span>
                 <span class="map-hud-item"><img class="pixel mini" src="assets/items/key_red.png" alt="红"> <span id="explore-keys-red">0</span></span>
-                <button class="btn btn-small btn-secondary" onclick="Game.viewDeck()">卡组</button>
+                <button class="btn btn-small btn-secondary" onclick="Game.viewDeck()">当前卡组</button>
                 <button class="btn btn-small btn-secondary" onclick="GameMap.confirmRetry()">重试本层</button>
+                <button class="btn btn-small fullscreen" onclick="Display.toggle()">⛶ 全屏</button>
+                <button class="btn btn-small debug-only" onclick="Dev.mapPanel()">DEBUG 工具</button>
                 <button id="save-exit" class="btn btn-small btn-quit" onclick="GameMap.backToMenu()">保存并退出</button>
             </div>
         </div>
@@ -289,6 +299,26 @@
     </div>
 
     <!-- ========== 脚本加载顺序 ========== -->
+    <div id="dev-modal" class="deck-modal" role="dialog" aria-labelledby="dev-title">
+        <section class="deck-modal-content">
+            <div class="deck-modal-header"><h2 id="dev-title"></h2><button class="btn btn-small" onclick="Dev.close()">关闭</button></div>
+            <div id="dev-content"></div>
+            <p role="status" id="dev-msg"></p>
+        </section>
+    </div>
+    <div id="card-detail" class="deck-modal" role="dialog" aria-label="卡牌详情">
+        <section class="deck-modal-content">
+            <div id="detail-card"></div>
+            <button class="btn" onclick="document.getElementById('card-detail').classList.remove('active')">返回列表</button>
+        </section>
+    </div>
+    <div id="guide-modal" class="deck-modal" role="dialog" aria-labelledby="guide-title">
+        <section class="deck-modal-content">
+            <h2 id="guide-title"></h2><p id="guide-text"></p>
+            <div class="tool-row"><button class="btn" onclick="Guide.close()">跳过引导</button>
+            <button class="btn btn-primary" id="guide-next" onclick="Guide.next()">下一步</button></div>
+        </section>
+    </div>
     <div id="save-notice" role="status" aria-live="polite"></div>
     <div id="history-modal" class="deck-modal" role="dialog" aria-labelledby="history-title">
         <div class="deck-modal-content">
@@ -306,5 +336,8 @@
     <script src="map.js"></script>
     <script src="game.js"></script>
     <script src="save.js"></script>
+    <script src="library.js"></script>
+    <script src="debug.js"></script>
+    <script src="experience.js"></script>
 </body>
 </html>

@@ -7,9 +7,10 @@ function el(){
 }
 const dom={}, get=id=>dom[id]??=el();
 global.document={getElementById:get,createElement:el,addEventListener,removeEventListener,querySelectorAll:()=>[],querySelector:n=>n==='.deck-modal.active'?Object.entries(dom).some(([k,e])=>k.endsWith('-modal')&&e.classList.contains('active')):get(n)};
-for(const name of ['cards','art','enemies','map','game','save'])require('./'+name+'.js');
+for(const name of ['cards','art','enemies','map','game','save','library','debug','experience'])require('./'+name+'.js');
 const m=GameMap,g=Game,s=m.state,options=get('event-options').children;
 global.getComputedStyle=()=>({columnGap:'0px'});document.documentElement=el();Object.assign(get('.map-container'),{clientWidth:680,clientHeight:545});
+Guide.memory.add("map");Guide.memory.add("battle");
 const data=new Map(), timers=new Map();
 let allow=true, denied=false, sequence=0;
 global.confirm=()=>allow;

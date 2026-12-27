@@ -29,7 +29,10 @@ const Art = {
             const sprite = slot?.querySelector('.figure');
             if (!sprite) continue;
             if (fx.attack) sprite.animate([{transform:'translateX(0)'},{transform:'translateX('+
-                (id==='adventurer'?30:-30)+'%)'},{transform:'translateX(0)'}],240);
+                (id==='adventurer'?12:-12)+'%)'},{transform:'translateX(0)'}],190);
+            if (fx.guard || fx.heal) slot.querySelector('.vitals')?.animate([
+                {boxShadow:'0 0 12px '+(fx.heal?'#83ff96':'#72d9ff')},{boxShadow:'none'}
+            ],240);
             if (fx.fallen) slot.animate([{opacity:1},{opacity:0}],250);
             if (fx.hurt || fx.block || fx.poison || fx.bleed) sprite.animate([
                 {filter:fx.block?'drop-shadow(0 0 15px #70ceff) brightness(2)':'brightness(3)'},
@@ -60,6 +63,8 @@ const Art = {
     fly(source, discard = false) {
         if (!source?.getBoundingClientRect) return;
         const rect = source.getBoundingClientRect();
+        const hand=source.parentElement.getBoundingClientRect();
+        if(rect.right<=hand.left || rect.left>=hand.right)return;
         const copy = source.cloneNode(true);
         copy.removeAttribute('onclick');
         copy.disabled = true;
@@ -79,6 +84,20 @@ const Art = {
         event: '流浪炼金师 · 购买药剂或交换知识', altar: '神秘祭坛 · 用生命或金币换取卡牌',
         trap: '机关 · 踩下打开捷径', active: '已启动的机关', gate: '机关门 · 寻找对应机关', open: '机关门已开启 · 可以通过',
         exit: '楼层出口 · 集齐黄钥匙后离开', seal: '王座封印 · 击败深渊领主后离开'
+    },
+
+    // 放在网格外，连续移动重绘网格时保留拾取提示。
+    pickup(grid,pos,text) {
+        const container=grid.parentElement;
+        if(!container || !text)return;
+        const cell=grid.clientWidth/GameMap.state.cols;
+        const note=document.createElement('span');
+        note.className='loot-note';
+        note.textContent=text;
+        note.style.left=(grid.offsetLeft+(pos.col+.5)*cell)+'px';
+        note.style.top=(grid.offsetTop+pos.row*cell-18)+'px';
+        container.appendChild(note);
+        setTimeout(()=>note.remove(),800);
     },
 
     // 用固定散列选择砖块变体，移动和窗口缩放不会改变装饰。
@@ -102,7 +121,9 @@ const Art = {
         }
         if (r===state.playerPos.row && c===state.playerPos.col) {
             div.classList.add('hero');
-            div.innerHTML = this.img('characters/knight','我','pawn');
+            if(delta?.[0])this.left=delta[0]>0;
+            if(this.left)div.classList.add('left');
+            div.innerHTML = '<span class="walker">'+this.img('characters/knight','我','pawn')+'</span>';
             if (delta) {
                 div.style.setProperty('--dx', delta[0]*100+'%');
                 div.style.setProperty('--dy', delta[1]*100+'%');

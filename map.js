@@ -156,7 +156,7 @@ const SHOP_ITEMS = {
         desc: '从奖励卡池中随机获得一张卡',
         effect: (gameMap) => {
             const card = generateRewardCards(1)[0];
-            Game.state.permanentDeck.push(card.id);  // 修正：permanentDeck 在 Game.state 中
+            Game.addPermanentCard(card);  // 修正：permanentDeck 在 Game.state 中
             gameMap.addLog('player', `获得随机卡牌：${card.name}（${card.cost}费 ${card.description}）`);
             // 显示获得卡牌的弹窗
             gameMap.showCardObtained(card);
@@ -245,6 +245,8 @@ const GameMap = {
 
         Save.write();
 
+        Guide.start('map');
+
         // DEBUG_MODE：显示调试按钮
         const debugBtn = document.getElementById('debug-floor-btn');
         if (debugBtn) debugBtn.style.display = this.DEBUG_MODE ? 'inline-block' : 'none';
@@ -254,51 +256,10 @@ const GameMap = {
      * 调试用：直接跳到指定楼层（DEBUG_MODE=true 时可用）
      * 正式发布时将 DEBUG_MODE 改为 false 即可隐藏
      */
-    debugJumpToFloor() {
-        if (!this.DEBUG_MODE) return;
-        const options = Object.values(FLOOR_MAPS).map((floor, index) => [
-            `第 ${index + 1} 层 · ${floor.name}`, () => this.startDebugFloor(index)
-        ]);
-        options.push(['取消', () => {}]);
-        this.showOptions('选择调试楼层', '从所选楼层起点开始，使用初始卡组和 50 金币。', options);
-    },
-
     startDebugFloor(floorIdx) {
-        Save.stop();
-        Game.state.fromMap = false;
-        if (!this.DEBUG_MODE || !FLOOR_MAPS[`floor_${floorIdx + 1}`]) return;
-        // 初始化探索模式（保持正常游戏机制，只跳楼层）
-        Game.state.permanentDeck = [...CARDS.starter_deck];
-        Game.state.gameMode = 'explore';
-        Game.state.player = {
-            maxHp: Game.CONFIG.PLAYER_MAX_HP,
-            hp: Game.CONFIG.PLAYER_MAX_HP,
-            shield: 0,
-            energy: 0,
-            maxEnergy: Game.CONFIG.PLAYER_ENERGY
-        };
-        this.bindKeys();
-        this.bindResize();
-        this.state.defeatedEnemies = 0;
-        this.state.floorIndex = floorIdx;
-        this.state.gold = 50;  // 调试给一些金币
-        this.state.keys = 0;
-        this.state.totalCollectedKeys = 0;
-        this.state.boughtItems = {};
-        this.state.floorBoughtItems = {};
-        this.state.restUsed = false;
-        this.state.exploreLog = [];
-        this.state.active = true;
-        this.loadFloor(floorIdx);
-        Game.showScreen('map-screen');
-        this.addLog('system', `调试模式：跳到第 ${floorIdx + 1} 层`);
-        this.renderMap();
-        this.renderExploreHUD();
+        Dev.start(floorIdx);
     },
 
-    // ============================================================
-    // V0.4: 怪物信息预览（鼠标悬停）
-    // ============================================================
     battleReward(tile) {
         const boss = tile.data.enemyIds.some(id => ENEMIES[id].isBoss);
         return { boss, gold: boss ? 100 : tile.data.isElite ? 30 : 10, premium: tile.data.isElite };
@@ -385,7 +346,7 @@ const GameMap = {
                     this.state.gold -= 25;
                 }
                 tile.cleared = true;
-                Game.state.permanentDeck.push(card.id);
+                Game.addPermanentCard(card);
                 this.addLog('player', '获得卡牌 ' + card.name);
             }, card
         ]);
@@ -415,7 +376,7 @@ const GameMap = {
             offer('15 金币 · 获得随机卡牌', this.state.gold >= 15, () => {
                 const card = generateRewardCards(1)[0];
                 this.state.gold -= 15;
-                Game.state.permanentDeck.push(card.id);
+                Game.addPermanentCard(card);
                 tile.cleared = true;
                 this.showCardObtained(card);
                 this.addLog('player', '支付 15 金币，获得 ' + card.name);
@@ -445,6 +406,8 @@ const GameMap = {
      * 同时保存进入本层时的快照（用于重新挑战）
      */
     loadFloor(floorIdx) {
+        Art.left=false;
+        document.querySelectorAll('.loot-note').forEach(note=>note.remove());
         const floorKey = `floor_${floorIdx + 1}`;
         const mapDef = FLOOR_MAPS[floorKey] || FLOOR_MAPS.floor_1;
         this.state.rows = mapDef.rows;
@@ -456,6 +419,7 @@ const GameMap = {
         this.state.keys = 0;
         this.state.keys_blue = 0;
         this.state.keys_red = 0;
+        if(Dev.active)for(const key of ['keys','keys_blue','keys_red'])this.state[key]=Dev.params[key];
         this.state.bossDefeated = false;  // 每层重置Boss状态
 
         // 按楼层加载已购买商品（每个商人独立库存）
@@ -631,7 +595,7 @@ const GameMap = {
         document.removeEventListener('keydown', this._keyHandler);
         this._keyHandler = (e) => {
             if (!this.state.active) return;
-            if (Game.state.screen !== 'map') return;
+            if (Game.state.screen !== 'map' || document.querySelector('.deck-modal.active')) return;
 
             let dir = null;
             switch (e.key.toLowerCase()) {
@@ -650,7 +614,7 @@ const GameMap = {
 
     tryMove(dr, dc) {
         // 弹窗打开时禁止地图移动
-        if (Game.state.screen !== 'map' || document.querySelector('.deck-modal.active')) return;
+        if (Guide.locked || Game.state.screen !== 'map' || document.querySelector('.deck-modal.active')) return;
 
         const { row, col } = this.state.playerPos;
         const newR = row + dr;
@@ -659,6 +623,8 @@ const GameMap = {
         if (newR < 0 || newR >= this.state.rows || newC < 0 || newC >= this.state.cols) return;
 
         const tile = this.state.tiles[newR][newC];
+        const pickup=!tile.cleared && ({key_yellow:'黄钥匙 +1',key_blue:'蓝钥匙 +1',key_red:'红钥匙 +1'})[tile.type];
+        let feedback=pickup;
         const simpleMove = tile.type === 'floor' || tile.cleared;
 
         if (tile.type === 'wall') return;
@@ -708,6 +674,7 @@ const GameMap = {
         // 商人
         if (tile.type === 'merchant' && !tile.cleared) {
             this.openShop();
+            Guide.tip('merchant');
             this.state.playerPos = { row: newR, col: newC };
             Save.write();
             this.renderMap();
@@ -754,6 +721,8 @@ const GameMap = {
             tile.cleared = true;
             const gold = tile.data?.gold || 20;
             this.state.gold += gold;
+            feedback='金币 +'+gold;
+            this._opened=[[newR,newC]];
             this.addLog('player', `打开宝箱，获得 ${gold} 金币！`);
         }
 
@@ -791,9 +760,11 @@ const GameMap = {
 
         // 普通移动合并写入，有交互的格子立即提交。
         this.state.playerPos = { row: newR, col: newC };
+        if(!simpleMove) Guide.tip(tile.type);
         if (simpleMove) Save.move();
         else Save.write();
         this.renderMap();
+        Art.pickup(document.getElementById('map-grid'),this.state.playerPos,feedback);
         this.renderExploreHUD();
     },
 
@@ -946,7 +917,7 @@ const GameMap = {
         if (restartBtn) {
             restartBtn.textContent = '重新挑战本层';
             restartBtn.onclick = () => {
-                Game.state.gameMode = 'explore';  // 确保仍为地图探索模式
+                // 保留当前运行模式。
                 this.confirmRetry();
             };
         }
@@ -988,6 +959,12 @@ const GameMap = {
         const tile = this.state.tiles[row][col];
         if (!tile || tile.type !== 'monster' || tile.cleared) return;
 
+        if (Dev.active && !Game.state.permanentDeck.length) {
+            this.addLog('system','卡组为空，请在 DEBUG 工具中添加卡牌');
+            Dev.mapPanel();
+            document.getElementById('dev-msg').textContent='卡组为空，请先编辑永久卡组';
+            return;
+        }
         const enemyIds = tile.data.enemyIds;
         const enemyNames = enemyIds.map(id => {
             const def = window.ENEMIES[id];
@@ -999,7 +976,8 @@ const GameMap = {
         this.hideMonsterPreview();
         const saved = Save.write('map','');
         this.state.battlePending = { enemyIds, reward: this.battleReward(tile), tilePos: { row, col } };
-        Game.startBattleFromMap(enemyIds);
+        if (Dev.active) Dev.begin(enemyIds,false);
+        else Game.startBattleFromMap(enemyIds);
         if (saved) Game.addLog('system','战前进度已保存');
     },
 
@@ -1142,6 +1120,7 @@ const GameMap = {
      * 显示获得卡牌的弹窗
      */
     showCardObtained(card) {
+        Library.close();
         document.getElementById('deck-title').textContent = '已获得卡牌';
         // 用 deck-modal 显示获得的卡牌
         const listEl = document.getElementById('deck-list');
@@ -1157,45 +1136,9 @@ const GameMap = {
      * 显示移除卡牌 UI
      */
     showRemoveCardUI() {
-        document.getElementById('deck-title').textContent = '选择要移除的卡牌';
-        const deck = Game.state.permanentDeck;  // 修正：permanentDeck 在 Game.state 中
-        const counts = {};
-        deck.forEach(id => counts[id] = (counts[id] || 0) + 1);
-
-        // 不能移除最后 5 张
-        if (deck.length <= 5) {
-            this.addLog('system', '卡组不能少于 5 张！');
-            this._buying = false;
-            return;
-        }
-
-        const listEl = document.getElementById('deck-list');
-        const modal = document.getElementById('deck-modal');
-        if (!listEl || !modal) return;
-
-        const rows = Object.keys(counts).map(id => {
-            const def = CARDS[id];
-            if (!def) return '';
-            return `<div class="deck-row">
-                <span class="deck-count">×${counts[id]}</span>
-                ${Art.img('cards/'+id,def.name,'small-print')}
-                <span class="deck-name">${def.name}</span>
-                <span style="color:var(--text-secondary);font-size:12px;">${def.cost}费 ${def.description}</span>
-                <button class="btn btn-small btn-secondary" onclick="GameMap.confirmRemoveCard('${id}')">移除</button>
-            </div>`;
-        }).join('');
-
-        listEl.innerHTML = rows + `
-            <div style="text-align:center;padding:10px;">
-                <button class="btn btn-secondary" onclick="GameMap.cancelRemoveCard()">取消</button>
-            </div>
-        `;
-        modal.classList.add('active');
+        Library.open('remove');
     },
 
-    /**
-     * 确认移除卡牌（扣费 + 移除）
-     */
     confirmRemoveCard(cardId) {
         if (!this._buying || this.state.boughtItems.remove_card || this.state.gold < SHOP_ITEMS.remove_card.cost) return;
         const deck = Game.state.permanentDeck;
@@ -1238,6 +1181,7 @@ const GameMap = {
     },
 
     closeDeck() {
+        Library.close();
         const modal = document.getElementById('deck-modal');
         if (modal) modal.classList.remove('active');
     },
@@ -1280,7 +1224,8 @@ const GameMap = {
         }
         const prev = grid.querySelector('.hero');
         const dx = prev?.dataset.col - playerPos.col, dy = prev?.dataset.row - playerPos.row;
-        const delta = Math.abs(dx)+Math.abs(dy)===1 ? [dx,dy] : null;
+        const delta = this.lastGrid===tiles && Math.abs(dx)+Math.abs(dy)===1 ? [dx,dy] : null;
+        this.lastGrid=tiles;
         grid.innerHTML = '';
         this.hideMonsterPreview();
 
@@ -1299,6 +1244,7 @@ const GameMap = {
                 div.dataset.col = c;
 
                 Art.tile(div,tile,r,c,this.state,delta);
+                if (isPlayer && ['chest','card_chest'].includes(tile.type) && !tile.cleared) div.classList.add('unlock');
                 if (this._opened?.some(([y,x])=>y===r && x===c)) div.classList.add('unlock');
                 div.addEventListener('click', () => this.clickTile(r, c));
                 grid.appendChild(div);

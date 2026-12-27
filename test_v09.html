@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><title>V0.9 布局检查</title>
+<style>body{background:#201822;color:#ffdfac}iframe{transform-origin:top left;pointer-events:none;border:0}</style>
+<h2>V0.9 布局检查 · 仅调试模式</h2><pre id="report"></pre>
+<iframe title="测试游戏"></iframe>
+<script>
+const frame=document.querySelector('iframe'),out=document.querySelector('#report');
+const log=text=>out.textContent+=text+'\n';
+const check=(ok,name)=>{if(!ok) log('FAIL '+name)};
+window.onerror=msg=>log('ERROR '+msg);
+frame.onload=async()=>{
+ const w=frame.contentWindow,d=frame.contentDocument;
+ const q=sel=>d.querySelector(sel),all=sel=>Array.from(d.querySelectorAll(sel));
+ const rect=node=>node.getBoundingClientRect();
+ const inside=(a,b)=>a.top>=b.top-1 && a.left>=b.left-1 && a.right<=b.right+1 && a.bottom<=b.bottom+1;
+ const bounds=()=>({top:0,left:0,right:w.innerWidth,bottom:w.innerHeight});
+ const visible=sel=>check(inside(rect(q(sel)),bounds()),sel);
+ const modal=()=>visible('.deck-modal.active .deck-modal-content');
+ const {Dev,Game,GameMap,Library,Guide}=w;
+ for(const [width,height] of [[1366,768],[1920,1080],[1024,680]]){
+  frame.width=width;frame.height=height;frame.style.transform='scale('+Math.min(1,1200/width)+')';
+  log(w.innerWidth+' × '+w.innerHeight);
+  visible('.menu-buttons');
+  check(!q('#battle-tools').offsetWidth,'正式菜单');
+  Game.showHelp();Guide.start('review');modal();Guide.close();Game.showScreen('menu-screen');
+  Library.open('guide');modal();
+  await Promise.all(all('.catalog-card img').map(img=>img.decode()));
+  check(all('.catalog-card img').length===25,'图鉴');Game.closeDeck();
+  Dev.setup();modal();Dev.start(0);
+  const sizes=[];
+  for(let i=0;i<4;i++){
+   Dev.jump(i);
+   const grid=rect(q('#map-grid'));
+   check(inside(grid,rect(q('.map-container'))) && inside(grid,bounds()) && grid.width===grid.height,'地图 '+i);
+   sizes.push(grid.width);
+   for(const tile of all('.hero,.foe,.elite,.overlord')){
+    const css=w.getComputedStyle(tile);
+    check(css.boxShadow==='none' && css.outlineStyle==='none','地图角色 '+tile.className);
+   }
+  }
+  log('地图边长 '+sizes.join(' / '));
+  GameMap.openShop();modal();GameMap.closeShop();Game.viewDeck();modal();Game.closeDeck();
+  Dev.begin(['elite_guard','abyssal_lord','bats'],true);
+  for(const card of Library.cards)Dev.inject(card.id,1,'hand');
+  visible('.battle-area');visible('.card-area');visible('#end-turn-btn');
+  const fighters=all('.fighter').map(rect);
+  check(fighters.length===4 && fighters.every((f,i)=>!i||f.left>=fighters[i-1].right),'多怪');
+  for(const el of all('.hand-container .face-desc')){
+   check(el.scrollHeight<=el.clientHeight+1 && inside(rect(el),rect(el.parentElement)),el.textContent);
+  }
+  check(q('.hand-container').scrollWidth>q('.hand-container').clientWidth,'手牌滚动');
+  Dev.battlePanel();modal();Dev.close();
+  Dev.result(false);visible('.result-buttons');Dev.exit();Game.showScreen('menu-screen');
+  log('三怪、30 张手牌与各面板检查结束');
+ }
+ Dev.start(0);GameMap.tryMove(0,1);GameMap.tryMove(0,-1);
+ check(q('.hero').classList.contains('left') && q('.hero').dataset.col==='1','连续反向');
+ log('DONE');
+};
+frame.src='index.html';
+</script>

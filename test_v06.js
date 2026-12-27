@@ -7,7 +7,7 @@ function el(){
 }
 const dom={}, get=id=>dom[id]??=el();
 global.document={getElementById:get,createElement:el,addEventListener,removeEventListener,querySelectorAll:()=>[],querySelector:n=>n==='.deck-modal.active'?Object.entries(dom).some(([k,e])=>k.endsWith('-modal')&&e.classList.contains('active')):get(n)};
-for(const name of ['cards','art','enemies','map','game','save'])require('./'+name+'.js');
+for(const name of ['cards','art','enemies','map','game','save','library','debug','experience'])require('./'+name+'.js');
 const m=GameMap,g=Game,s=m.state,options=get('event-options').children;
 global.getComputedStyle=()=>({columnGap:'0px'});document.documentElement=el();Object.assign(get('.map-container'),{clientWidth:680,clientHeight:545});
 const state=g.state;
@@ -40,6 +40,19 @@ function use(ids,targets=['skeleton']){
  [p,e,b]=start(ids,targets);
  ids.forEach(play);
 }
+// V0.9 补齐原有九种牌的独立结算，复用下方十六种新牌用例。
+for(const [id,damage,shield] of [
+ ['strike',6,0],['heavy_strike',12,0],['defend',0,5],['combo',8,0],
+ ['heavy_attack',18,0],['iron_wall',0,9],['counter_attack',5,5],['sweep',8,0]
+]){
+ use([id],['skeleton','slime']);
+ assert.deepEqual([35-e.hp,p.shield,20-b.hp,p.energy],[damage,shield,id==='sweep'?8:0,3-CARDS[id].cost],id);
+}
+[p,e]=start(['heal']);g.hit(p,10,'测试');play('heal');assert.equal(p.hp,48);
+use(['surge','focus','roar','combo']);
+assert.deepEqual([p.energy,state.exhaustPile.length,e.hp],[3,3,23]);
+end();assert.deepEqual([p.energy,state.hand.map(c=>c.id)],[3,['combo']]);
+console.log('PASS original nine and zero-cost exhaustion chain');
 use(['sunder','combo']);assert.deepEqual([e.hp,e.status.vulnerable],[16,2]);
 use(['roar','roar','combo']); assert.deepEqual([e.hp,p.status.strength,state.exhaustPile.length],[19,4,2]);
 use(['whirlwind'],['slime','skeleton']);assert.deepEqual([e.hp,b.hp],[10,25]);
